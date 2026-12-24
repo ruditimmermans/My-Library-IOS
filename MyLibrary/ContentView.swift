@@ -142,6 +142,7 @@ struct CatalogView: View {
     @State private var exportDocument: LibraryCSVDocument?
     @State private var errorMessage = ""
     @State private var showsError = false
+    @State private var startsAddFlowWithScanner = false
 
     private var visibleItems: [Book] {
         let filtered = allBooks.filter { book in
@@ -227,15 +228,29 @@ struct CatalogView: View {
                     .accessibilityLabel("Sort and manage collection")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        isAddingMedia = true
+                    Menu {
+                        Button {
+                            startsAddFlowWithScanner = false
+                            isAddingMedia = true
+                        } label: {
+                            Label("Add manually", systemImage: "square.and.pencil")
+                        }
+                        Button {
+                            startsAddFlowWithScanner = true
+                            isAddingMedia = true
+                        } label: {
+                            Label("Scan barcode", systemImage: "barcode.viewfinder")
+                        }
                     } label: {
                         Label("Add", systemImage: "plus")
                     }
                 }
             }
             .sheet(isPresented: $isAddingMedia) {
-                AddMediaView()
+                AddMediaView(
+                    startsWithScanner: startsAddFlowWithScanner,
+                    initiallyWishlisted: isWishlist
+                )
             }
             .fileImporter(
                 isPresented: $isImporting,
@@ -367,29 +382,25 @@ private struct MediaRow: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                if item.isWishlisted {
-                    item.isWishlisted = false
-                } else if item.mediaType == .book {
-                    item.isRead.toggle()
-                } else {
-                    item.isWatched = !(item.isWatched ?? false)
+            if item.mediaType == .book || item.isWishlisted {
+                Button {
+                    if item.isWishlisted {
+                        item.isWishlisted = false
+                    } else {
+                        item.isRead.toggle()
+                    }
+                } label: {
+                    Image(systemName: item.isWishlisted
+                        ? "books.vertical"
+                        : isComplete ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(isComplete && !item.isWishlisted ? Color.green : Color.secondary)
                 }
-            } label: {
-                Image(systemName: item.isWishlisted
-                    ? "books.vertical"
-                    : isComplete
-                        ? "checkmark.circle.fill"
-                        : item.mediaType == .dvd ? "play.circle" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(isComplete && !item.isWishlisted ? Color.green : Color.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.isWishlisted
+                    ? "Move to collection"
+                    : (item.isRead ? "Mark unread" : "Mark read"))
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.isWishlisted
-                ? "Move to collection"
-                : item.mediaType == .book
-                    ? (item.isRead ? "Mark unread" : "Mark read")
-                    : ((item.isWatched ?? false) ? "Mark unwatched" : "Mark watched"))
         }
         .padding(.vertical, 4)
     }

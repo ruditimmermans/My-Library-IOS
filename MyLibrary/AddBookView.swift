@@ -6,12 +6,15 @@ struct AddMediaView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
 
+    var startsWithScanner: Bool
+
     @State private var mediaType: MediaType = .book
     @State private var lookupQuery = ""
     @State private var dvdLookupQuery = ""
     @State private var tmdbToken = ""
     @State private var dvdMatches: [DVDSearchResult] = []
     @State private var dvdBarcodeCoverReference: String?
+    @State private var bookLookupStatus = ""
     @State private var dvdLookupStatus = ""
     @State private var title = ""
     @State private var author = ""
@@ -26,12 +29,18 @@ struct AddMediaView: View {
     @State private var year = ""
     @State private var isRead = false
     @State private var isWatched = false
-    @State private var isWishlisted = false
+    @State private var isWishlisted: Bool
     @State private var isLookingUp = false
     @State private var isLookingUpDVD = false
     @State private var showsScanner = false
+    @State private var scannedCodeForTypeChoice: String?
     @State private var errorMessage = ""
     @State private var showsError = false
+
+    init(startsWithScanner: Bool = false, initiallyWishlisted: Bool = false) {
+        self.startsWithScanner = startsWithScanner
+        _isWishlisted = State(initialValue: initiallyWishlisted)
+    }
 
     var body: some View {
         NavigationStack {
@@ -58,6 +67,11 @@ struct AddMediaView: View {
                             Label(isLookingUp ? "Searching..." : "Look up book", systemImage: "magnifyingglass")
                         }
                         .disabled(isLookingUp)
+                        if !bookLookupStatus.isEmpty {
+                            Text(bookLookupStatus)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
 
                     if mediaType == .dvd {
@@ -191,7 +205,9 @@ struct AddMediaView: View {
                     BarcodeScannerView(
                         onCode: { code in
                             showsScanner = false
-                            if mediaType == .book {
+                            if startsWithScanner {
+                                scannedCodeForTypeChoice = code
+                            } else if mediaType == .book {
                                 isbn = code
                                 lookupQuery = code
                                 Task { await lookupBook() }
@@ -220,14 +236,47 @@ struct AddMediaView: View {
             } message: {
                 Text(errorMessage)
             }
+            .confirmationDialog(
+                "Choose the item type for this barcode",
+                isPresented: Binding(
+                    get: { scannedCodeForTypeChoice != nil },
+                    set: { if !$0 { scannedCodeForTypeChoice = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Book (ISBN)") {
+                    guard let code = scannedCodeForTypeChoice else { return }
+                    scannedCodeForTypeChoice = nil
+                    mediaType = .book
+                    isbn = code
+                    lookupQuery = code
+                    Task { await lookupBook() }
+                }
+                Button("DVD (UPC/EAN)") {
+                    guard let code = scannedCodeForTypeChoice else { return }
+                    scannedCodeForTypeChoice = nil
+                    mediaType = .dvd
+                    barcode = code
+                    Task { await searchDVDByBarcode(code) }
+                }
+                Button("Cancel", role: .cancel) {
+                    scannedCodeForTypeChoice = nil
+                }
+            }
             .task {
                 do {
                     tmdbToken = try TMDBCredentialStore.load() ?? ""
                 } catch {
                     showError(error.localizedDescription)
                 }
+                if startsWithScanner {
+                    openScanner()
+                }
             }
             .onChange(of: coverURL) {
+                dvdBarcodeCoverReference = nil
+            }
+            .onChange(of: barcode) {
                 dvdBarcodeCoverReference = nil
             }
         }
@@ -246,8 +295,39 @@ struct AddMediaView: View {
             notes = result.notes
             coverURL = result.coverURL
             year = result.publishedYear.map(String.init) ?? ""
+            if result.exactISBNMatch && result.resultCount == 1,
+               let normalizedISBN = BookLookupService.normalizedISBN(lookupQuery) {
+                if try containsBook(withISBN: normalizedISBN) {
+                    bookLookupStatus = AppLocalization.string(
+                        "This ISBN is already in your library or wishlist. Review the details before saving another copy."
+                    )
+                } else {
+                    saveMedia()
+                    return
+                }
+            } else if result.resultCount > 1 {
+                bookLookupStatus = AppLocalization.format(
+                    "Google Books returned %lld results. Review the selected details before saving.",
+                    Int64(result.resultCount)
+                )
+            } else if BookLookupService.normalizedISBN(lookupQuery) != nil {
+                bookLookupStatus = AppLocalization.string(
+                    "The returned book did not have one exact ISBN match. Review the details before saving."
+                )
+            } else {
+                bookLookupStatus = AppLocalization.string("Book details found. Review and edit before saving.")
+            }
         } catch {
             showError(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func containsBook(withISBN isbn: String) throws -> Bool {
+        guard let canonicalISBN = BookLookupService.canonicalISBN(isbn) else { return false }
+        return try modelContext.fetch(FetchDescriptor<Book>()).contains { item in
+            item.mediaType == .book
+                && BookLookupService.canonicalISBN(item.isbn) == canonicalISBN
         }
     }
 
@@ -310,10 +390,28 @@ struct AddMediaView: View {
                 }
             }
 
+            if product.exactBarcodeMatch && product.resultCount == 1 {
+                if try containsDVD(withBarcode: normalizedBarcode) {
+                    dvdLookupStatus = AppLocalization.string(
+                        "This UPC/EAN is already in your library or wishlist. Review the details before saving another copy."
+                    )
+                    appendCoverWarning(coverWarning)
+                } else {
+                    director = ""
+                    year = ""
+                    runtimeMinutes = ""
+                    genre = ""
+                    notes = ""
+                    isWatched = false
+                    saveMedia()
+                }
+                return
+            }
+
             let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !token.isEmpty else {
                 dvdLookupStatus = AppLocalization.string(
-                    "Product found. Add your TMDB token to search movie details, or enter details manually and save the DVD."
+                    "The barcode result was not one exact product match. Review the details or search TMDB before saving."
                 )
                 appendCoverWarning(coverWarning)
                 return
@@ -323,9 +421,8 @@ struct AddMediaView: View {
                 try TMDBCredentialStore.save(token)
                 let service = DVDLookupService(accessToken: token)
                 dvdMatches = try await service.searchMovies(query: product.title)
-                dvdLookupStatus = AppLocalization.format(
-                    "Barcode matched “%@”. Choose the corresponding movie below.",
-                    product.title
+                dvdLookupStatus = AppLocalization.string(
+                    "The barcode result was not one exact product match. Review the details or choose a movie match below."
                 )
                 appendCoverWarning(coverWarning)
             } catch {
@@ -343,6 +440,17 @@ struct AddMediaView: View {
                 "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
                 error.localizedDescription
             )
+        }
+    }
+
+    @MainActor
+    private func containsDVD(withBarcode barcode: String) throws -> Bool {
+        guard let canonicalBarcode = DVDLookupService.canonicalBarcode(barcode) else { return false }
+        return try modelContext.fetch(FetchDescriptor<Book>()).contains { item in
+            guard item.mediaType == .dvd, let existingBarcode = item.barcode else {
+                return false
+            }
+            return DVDLookupService.canonicalBarcode(existingBarcode) == canonicalBarcode
         }
     }
 
