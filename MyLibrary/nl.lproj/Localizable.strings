@@ -1,6 +1,8 @@
 "Collection" = "Collectie";
 "Wishlist" = "Verlanglijst";
 "Insights" = "Inzichten";
+"About" = "Over";
+"Copyright 2027 by Rudi Timmermans" = "Copyright 2027 by Rudi Timmermans";
 "All" = "Alles";
 "Books" = "Boeken";
 "DVDs" = "Dvd's";
@@ -47,6 +49,10 @@
 "Saved in this device's Keychain. Required for DVD metadata." = "Opgeslagen in de sleutelhanger van dit apparaat. Nodig voor dvd-gegevens.";
 "Forget saved TMDB token" = "Opgeslagen TMDB-token verwijderen";
 "Contacting metadata services..." = "Metadatadiensten verbinden...";
+"Looking up UPC/EAN in the product catalog..." = "UPC/EAN wordt opgezocht in de productcatalogus...";
+"Product found. Add your TMDB token to search movie details, or enter details manually and save the DVD." = "Product gevonden. Voeg je TMDB-token toe om filmgegevens te zoeken, of voer de gegevens handmatig in en sla de dvd op.";
+"Barcode product “%@” was found, but movie metadata lookup failed: %@. The product title and barcode are ready to edit or save." = "Barcodeproduct “%@” gevonden, maar het zoeken naar filmgegevens is mislukt: %@. De producttitel en barcode kunnen worden bewerkt of opgeslagen.";
+"Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save." = "Barcode opzoeken mislukt: %@. De gescande code blijft behouden; voer de dvd-gegevens handmatig in en sla de dvd op.";
 "Choose a match to fill the DVD details, then review and edit before saving." = "Kies een overeenkomst om de dvd-gegevens in te vullen. Controleer en bewerk ze voordat je opslaat.";
 "Scan ISBN barcode" = "ISBN-barcode scannen";
 "Scan DVD barcode" = "Dvd-barcode scannen";
@@ -105,9 +111,9 @@
 "The book service returned an unexpected response. Try again or enter the details manually." = "De boekendienst gaf een onverwacht antwoord. Probeer het opnieuw of voer de gegevens handmatig in.";
 "No matching book was found. You can still add it by hand." = "Er is geen overeenkomend boek gevonden. Je kunt het nog steeds handmatig toevoegen.";
 "Enter a DVD title or keywords first." = "Voer eerst een dvd-titel of trefwoorden in.";
-"Add your TMDB API Read Access Token to use DVD metadata lookup." = "Voer je TMDB API Read Access-token in om dvd-gegevens op te zoeken.";
-"Enter a valid DVD UPC/EAN barcode." = "Voer een geldige UPC/EAN-barcode van de dvd in.";
-"The barcode service did not find a matching product." = "De barcodedienst heeft geen overeenkomend product gevonden.";
+"Add your TMDB API Read Access Token to search movie metadata. Barcode product lookup works without it." = "Voer je TMDB API Read Access-token in om filmgegevens te zoeken. Producten opzoeken met een barcode kan zonder token.";
+"Enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode. Spaces, hyphens, and parentheses are ignored." = "Voer een UPC/EAN-barcode van 8, 12, 13 of 14 cijfers in. Spaties, koppeltekens en haakjes worden genegeerd.";
+"No product matched this UPC/EAN barcode." = "Er is geen product gevonden voor deze UPC/EAN-barcode.";
 "TMDB did not find a movie matching “%@”. Try another title or enter the details manually." = "TMDB heeft geen film gevonden die overeenkomt met “%@”. Probeer een andere titel of voer de gegevens handmatig in.";
 "The barcode service has reached its daily free limit. Try a title search or try again tomorrow." = "De barcodedienst heeft de dagelijkse gratis limiet bereikt. Zoek op titel of probeer het morgen opnieuw.";
 "TMDB is temporarily rate-limiting requests. Try again shortly." = "TMDB beperkt tijdelijk het aantal verzoeken. Probeer het straks opnieuw.";

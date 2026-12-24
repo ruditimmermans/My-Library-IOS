@@ -20,10 +20,9 @@ struct DVDSearchResult: Decodable, Identifiable {
     }
 }
 
-struct DVDBarcodeSearchResult {
-    let productTitle: String
-    let productArtworkURL: String?
-    let movieMatches: [DVDSearchResult]
+struct DVDBarcodeProduct {
+    let title: String
+    let artworkURL: String?
 }
 
 struct DVDMetadata {
@@ -52,11 +51,11 @@ enum DVDLookupError: LocalizedError {
         case .emptyQuery:
             AppLocalization.string("Enter a DVD title or keywords first.")
         case .missingToken:
-            AppLocalization.string("Add your TMDB API Read Access Token to use DVD metadata lookup.")
+            AppLocalization.string("Add your TMDB API Read Access Token to search movie metadata. Barcode product lookup works without it.")
         case .invalidBarcode:
-            AppLocalization.string("Enter a valid DVD UPC/EAN barcode.")
+            AppLocalization.string("Enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode. Spaces, hyphens, and parentheses are ignored.")
         case .barcodeNotFound:
-            AppLocalization.string("The barcode service did not find a matching product.")
+            AppLocalization.string("No product matched this UPC/EAN barcode.")
         case let .noMovieMatches(query):
             AppLocalization.format("TMDB did not find a movie matching “%@”. Try another title or enter the details manually.", query)
         case .barcodeLimitReached:
@@ -72,13 +71,12 @@ enum DVDLookupError: LocalizedError {
 }
 
 struct DVDLookupService {
-    private let accessToken: String
+    private let accessToken: String?
     private let decoder = JSONDecoder()
 
-    init(accessToken: String) throws {
-        let trimmedToken = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedToken.isEmpty else { throw DVDLookupError.missingToken }
-        self.accessToken = trimmedToken
+    init(accessToken: String? = nil) {
+        let trimmedToken = accessToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.accessToken = trimmedToken?.isEmpty == false ? trimmedToken : nil
     }
 
     func searchMovies(query: String) async throws -> [DVDSearchResult] {
@@ -91,11 +89,27 @@ struct DVDLookupService {
         return results
     }
 
-    func searchByBarcode(_ barcode: String) async throws -> DVDBarcodeSearchResult {
-        let normalizedCode = barcode.filter(\.isNumber)
+    static func normalizeBarcode(_ barcode: String) throws -> String {
+        let value = barcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowedCharacters = CharacterSet(charactersIn: "0123456789-()")
+            .union(.whitespacesAndNewlines)
+        guard !value.isEmpty,
+              value.unicodeScalars.allSatisfy({ allowedCharacters.contains($0) }) else {
+            throw DVDLookupError.invalidBarcode
+        }
+
+        var normalizedCode = ""
+        for scalar in value.unicodeScalars where (48...57).contains(scalar.value) {
+            normalizedCode.unicodeScalars.append(scalar)
+        }
         guard [8, 12, 13, 14].contains(normalizedCode.count) else {
             throw DVDLookupError.invalidBarcode
         }
+        return normalizedCode
+    }
+
+    func searchByBarcode(_ barcode: String) async throws -> DVDBarcodeProduct {
+        let normalizedCode = try Self.normalizeBarcode(barcode)
 
         var components = URLComponents(string: "https://api.upcitemdb.com/prod/trial/lookup")
         components?.queryItems = [URLQueryItem(name: "upc", value: normalizedCode)]
@@ -118,17 +132,16 @@ struct DVDLookupService {
         }
 
         let barcodeResponse = try decoder.decode(UPCItemResponse.self, from: data)
-        guard let product = barcodeResponse.items?.first else {
+        guard let product = barcodeResponse.items?.first,
+              !product.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DVDLookupError.barcodeNotFound
         }
-        let movieMatches = try await fetchMovieMatches(for: product.title)
-        return DVDBarcodeSearchResult(
-            productTitle: product.title,
-            productArtworkURL: product.images?.first?.replacingOccurrences(
+        return DVDBarcodeProduct(
+            title: product.title,
+            artworkURL: product.images?.first?.replacingOccurrences(
                 of: "http://",
                 with: "https://"
-            ),
-            movieMatches: movieMatches
+            )
         )
     }
 
@@ -188,6 +201,7 @@ struct DVDLookupService {
     }
 
     private func tmdbRequest<Response: Decodable>(_ url: URL) async throws -> Response {
+        guard let accessToken else { throw DVDLookupError.missingToken }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")

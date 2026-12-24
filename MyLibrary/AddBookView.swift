@@ -190,6 +190,7 @@ struct AddMediaView: View {
                                 Task { await lookupBook() }
                             } else {
                                 barcode = code
+                                Task { await searchDVDByBarcode(code) }
                             }
                         },
                         onError: { message in
@@ -267,34 +268,67 @@ struct AddMediaView: View {
     }
 
     @MainActor
-    private func searchDVDByBarcode() async {
-        isLookingUpDVD = true
-        defer { isLookingUpDVD = false }
+    private func searchDVDByBarcode(_ scannedBarcode: String? = nil) async {
+        let capturedBarcode = scannedBarcode ?? barcode
+        let normalizedBarcode: String
         do {
-            let service = try makeDVDLookupService()
-            let result = try await service.searchByBarcode(barcode)
-            title = result.productTitle
-            dvdLookupQuery = result.productTitle
-            dvdBarcodeArtworkURL = result.productArtworkURL
-            if let imageURL = result.productArtworkURL {
+            normalizedBarcode = try DVDLookupService.normalizeBarcode(capturedBarcode)
+            barcode = normalizedBarcode
+        } catch {
+            dvdMatches = []
+            dvdBarcodeArtworkURL = nil
+            dvdLookupStatus = AppLocalization.format(
+                "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
+                error.localizedDescription
+            )
+            return
+        }
+
+        isLookingUpDVD = true
+        dvdMatches = []
+        dvdBarcodeArtworkURL = nil
+        dvdLookupStatus = AppLocalization.string("Looking up UPC/EAN in the product catalog...")
+        defer { isLookingUpDVD = false }
+
+        do {
+            let product = try await DVDLookupService().searchByBarcode(normalizedBarcode)
+            title = product.title
+            dvdLookupQuery = product.title
+            dvdBarcodeArtworkURL = product.artworkURL
+            if let imageURL = product.artworkURL {
                 coverURL = imageURL
             }
-            dvdMatches = result.movieMatches
-            if dvdMatches.isEmpty {
+
+            let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !token.isEmpty else {
                 dvdLookupStatus = AppLocalization.string(
-                    "Barcode matched a product, but TMDB found no movie match. The product title is ready to edit."
+                    "Product found. Add your TMDB token to search movie details, or enter details manually and save the DVD."
                 )
-                showError(AppLocalization.string(
-                    "The barcode product was found, but no matching movie metadata was returned. You can finish the DVD details manually."
-                ))
-            } else {
+                return
+            }
+
+            do {
+                try TMDBCredentialStore.save(token)
+                let service = DVDLookupService(accessToken: token)
+                dvdMatches = try await service.searchMovies(query: product.title)
                 dvdLookupStatus = AppLocalization.format(
                     "Barcode matched “%@”. Choose the corresponding movie below.",
-                    result.productTitle
+                    product.title
+                )
+            } catch {
+                dvdMatches = []
+                dvdLookupStatus = AppLocalization.format(
+                    "Barcode product “%@” was found, but movie metadata lookup failed: %@. The product title and barcode are ready to edit or save.",
+                    product.title,
+                    error.localizedDescription
                 )
             }
         } catch {
-            showError(error.localizedDescription)
+            dvdMatches = []
+            dvdLookupStatus = AppLocalization.format(
+                "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
+                error.localizedDescription
+            )
         }
     }
 
@@ -327,7 +361,7 @@ struct AddMediaView: View {
         let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw DVDLookupError.missingToken }
         try TMDBCredentialStore.save(token)
-        return try DVDLookupService(accessToken: token)
+        return DVDLookupService(accessToken: token)
     }
 
     private func forgetTMDBToken() {

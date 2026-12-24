@@ -18,8 +18,26 @@ struct ContentView: View {
                 .tabItem {
                     Label("Insights", systemImage: "chart.bar.xaxis")
                 }
+
+            AboutView()
+                .tabItem {
+                    Label("About", systemImage: "info.circle")
+                }
         }
         .tint(Color(red: 0.25, green: 0.43, blue: 0.37))
+    }
+}
+
+private struct AboutView: View {
+    var body: some View {
+        NavigationStack {
+            List {
+                Text(AppLocalization.string("Copyright 2027 by Rudi Timmermans"))
+                    .foregroundStyle(.secondary)
+            }
+            .navigationTitle("About")
+            .navigationBarTitleDisplayMode(.inline)
+        }
     }
 }
 
