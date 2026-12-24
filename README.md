@@ -13,8 +13,6 @@ My Library is a free, ad-free iOS app for keeping a personal DVD collection and 
 - Read the app's About and GNU General Public License (GPL-3.0-or-later) information.
 - Use the DVD-disc app icon.
 
-Barcode lookup depends on external catalog coverage; older, imported, or otherwise uncommon releases may not be found. A missing catalog result does not prevent adding a DVD manually. Artwork availability likewise depends on the source.
-
 ## License
 
 My Library is distributed under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
