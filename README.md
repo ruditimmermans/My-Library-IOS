@@ -15,4 +15,4 @@ My Library is a free, ad-free iOS app for keeping a personal DVD collection and 
 
 ## License
 
-My Library is distributed under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
+My Library is distributed under the GNU General Public License, version 3 or any later version. See [LICENSE](LICENSE).
