@@ -23,6 +23,7 @@
 "Enter a title to search UPCMDB." = "Voer een titel in om UPCMDB te doorzoeken.";
 "Find by title" = "Zoeken op titel";
 "Scan DVD title" = "Dvd-titel scannen";
+"Try again" = "Probeer opnieuw";
 "Text is recognized on device. The selected title is sent to UPCMDB for search." = "Tekst wordt op het apparaat herkend. De geselecteerde titel wordt naar UPCMDB verzonden om te zoeken.";
 "Title to search" = "Te zoeken titel";
 "Search UPCMDB" = "UPCMDB doorzoeken";
@@ -38,6 +39,8 @@
 "Scan a title" = "Een titel scannen";
 "Title scanning isn't supported on this device. Enter the title manually." = "Titels scannen wordt niet ondersteund op dit apparaat. Voer de titel handmatig in.";
 "Camera access is denied. Allow it in Settings or enter the title manually." = "Cameratoegang is geweigerd. Sta toegang toe in Instellingen of voer de titel handmatig in.";
+"Camera access is denied. Allow it in Settings or enter the DVD details manually." = "Cameratoegang is geweigerd. Sta toegang toe in Instellingen of voer de dvd-gegevens handmatig in.";
+"The camera is unavailable. Try again or enter the DVD details manually." = "De camera is niet beschikbaar. Probeer opnieuw of voer de dvd-gegevens handmatig in.";
 "The camera is unavailable. Try again or enter the title manually." = "De camera is niet beschikbaar. Probeer opnieuw of voer de titel handmatig in.";
 "The camera could not start. Check camera access in Settings or enter the title manually." = "De camera kon niet starten. Controleer de cameratoegang in Instellingen of voer de titel handmatig in.";
 "The camera became unavailable. Check camera access in Settings or enter the title manually." = "De camera is niet meer beschikbaar. Controleer de cameratoegang in Instellingen of voer de titel handmatig in.";

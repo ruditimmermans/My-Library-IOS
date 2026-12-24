@@ -1,14 +1,10 @@
 import SwiftData
 import SwiftUI
-import VisionKit
-import AVFoundation
 
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
-
-    var startsWithScanner: Bool
 
     @State private var dvdBarcodeCoverReference: String?
     @State private var dvdLookupStatus = ""
@@ -24,8 +20,7 @@ struct AddDVDView: View {
     @State private var isWatched = false
     @State private var isWishlisted: Bool
     @State private var isLookingUpDVD = false
-    @State private var showsScanner = false
-    @State private var showsTitleScanner = false
+    @State private var activeScanner: ScannerKind?
     @State private var titleQuery = ""
     @State private var titleResults: [DVDTitleResult] = []
     @State private var titleSearchStatus = ""
@@ -33,14 +28,43 @@ struct AddDVDView: View {
     @State private var errorMessage = ""
     @State private var showsError = false
 
-    init(startsWithScanner: Bool = false, initiallyWishlisted: Bool = false) {
-        self.startsWithScanner = startsWithScanner
+    init(entry: AddDVDEntry = .manual, initiallyWishlisted: Bool = false) {
+        _activeScanner = State(initialValue: entry.scanner)
         _isWishlisted = State(initialValue: initiallyWishlisted)
     }
 
     var body: some View {
         NavigationStack {
-            Form {
+            if let scanner = activeScanner {
+                ScannerScreen(
+                    kind: scanner,
+                    onCancel: { activeScanner = nil },
+                    onResult: { result in
+                        activeScanner = nil
+                        switch scanner {
+                        case .barcode:
+                            barcode = result
+                            Task { await searchDVDByBarcode(result) }
+                        case .title:
+                            updateTitleQuery(result)
+                            Task { await searchTitles() }
+                        }
+                    }
+                )
+            } else {
+                addForm
+            }
+        }
+        .onChange(of: coverURL) {
+            dvdBarcodeCoverReference = nil
+        }
+        .onChange(of: barcode) {
+            dvdBarcodeCoverReference = nil
+        }
+    }
+
+    private var addForm: some View {
+        Form {
                 Section("Find a DVD") {
                     TextField("Barcode / UPC (optional)", text: $barcode)
                         .keyboardType(.numbersAndPunctuation)
@@ -61,7 +85,7 @@ struct AddDVDView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button {
-                        openScanner()
+                        activeScanner = .barcode
                     } label: {
                         Label("Scan DVD barcode", systemImage: "barcode.viewfinder")
                     }
@@ -70,7 +94,7 @@ struct AddDVDView: View {
 
                 Section("Find by title") {
                     Button {
-                        Task { await openTitleScanner() }
+                        activeScanner = .title
                     } label: {
                         Label("Scan DVD title", systemImage: "text.viewfinder")
                     }
@@ -174,87 +198,11 @@ struct AddDVDView: View {
                         .disabled(isSearchingTitles || isLookingUpDVD || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .sheet(isPresented: $showsTitleScanner) {
-                NavigationStack {
-                    BarcodeScannerView.TitleScannerView(
-                        onTitle: { recognized in
-                            showsTitleScanner = false
-                            updateTitleQuery(recognized)
-                            Task { await searchTitles() }
-                        },
-                        onError: { message in
-                            showsTitleScanner = false
-                            showError(message)
-                        }
-                    )
-                    .ignoresSafeArea()
-                    .overlay(alignment: .bottom) {
-                        Text("Tap the highlighted DVD title. You can edit it after scanning.")
-                            .font(.footnote)
-                            .multilineTextAlignment(.center)
-                            .padding(12)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                            .padding()
-                            .allowsHitTesting(false)
-                    }
-                    .navigationTitle("Scan a title")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showsTitleScanner = false }
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showsScanner) {
-                NavigationStack {
-                    BarcodeScannerView(
-                        onCode: { code in
-                            showsScanner = false
-                            barcode = code
-                            Task { await searchDVDByBarcode(code) }
-                        },
-                        onError: { message in
-                            showsScanner = false
-                            showError(message)
-                        }
-                    )
-                    .ignoresSafeArea()
-                    .overlay(alignment: .bottom) {
-                        Text("Show the entire barcode in good light. Move closer or pinch to zoom.")
-                            .font(.footnote)
-                            .multilineTextAlignment(.center)
-                            .padding(12)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                            .padding()
-                            .allowsHitTesting(false)
-                    }
-                    .navigationTitle("Scan a barcode")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showsScanner = false }
-                        }
-                    }
-                }
-            }
             .alert("Unable to find or scan this item", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage)
             }
-            .task {
-                if startsWithScanner {
-                    openScanner()
-                }
-            }
-            .onChange(of: coverURL) {
-                dvdBarcodeCoverReference = nil
-            }
-            .onChange(of: barcode) {
-                dvdBarcodeCoverReference = nil
-            }
-        }
     }
 
     private func updateTitleQuery(_ query: String) {
@@ -273,24 +221,6 @@ struct AddDVDView: View {
                 showError(AppLocalization.string("Prime Video search could not be opened. Try again or enter the DVD details manually."))
             }
         }
-    }
-
-    @MainActor
-    private func openTitleScanner() async {
-        guard DataScannerViewController.isSupported else {
-            showError(AppLocalization.string("Title scanning isn't supported on this device. Enter the title manually."))
-            return
-        }
-        let authorized = await AVCaptureDevice.requestAccess(for: .video)
-        guard authorized else {
-            showError(AppLocalization.string("Camera access is denied. Allow it in Settings or enter the title manually."))
-            return
-        }
-        guard DataScannerViewController.isAvailable else {
-            showError(AppLocalization.string("The camera is unavailable. Try again or enter the title manually."))
-            return
-        }
-        showsTitleScanner = true
     }
 
     @MainActor
@@ -343,16 +273,6 @@ struct AddDVDView: View {
         }
         titleResults = []
         titleSearchStatus = AppLocalization.string("Match selected. Verify the edition and all DVD details, then save.")
-    }
-
-    private func openScanner() {
-        guard DataScannerViewController.isSupported else {
-            showError(AppLocalization.string(
-                "Barcode scanning isn't supported on this device. Enter the DVD barcode manually."
-            ))
-            return
-        }
-        showsScanner = true
     }
 
     @MainActor

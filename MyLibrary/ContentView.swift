@@ -163,13 +163,12 @@ struct CatalogView: View {
 
     @State private var searchText = ""
     @State private var sort = MediaSort.title
-    @State private var isAddingMedia = false
+    @State private var addEntry: AddDVDEntry?
     @State private var isImporting = false
     @State private var isExporting = false
     @State private var exportDocument: LibraryCSVDocument?
     @State private var errorMessage = ""
     @State private var showsError = false
-    @State private var startsAddFlowWithScanner = false
 
     private var visibleItems: [Book] {
         let filtered = storedItems.filter { item in
@@ -265,25 +264,28 @@ struct CatalogView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            startsAddFlowWithScanner = false
-                            isAddingMedia = true
+                            addEntry = .manual
                         } label: {
                             Label("Add manually", systemImage: "square.and.pencil")
                         }
                         Button {
-                            startsAddFlowWithScanner = true
-                            isAddingMedia = true
+                            addEntry = .barcode
                         } label: {
                             Label("Scan barcode", systemImage: "barcode.viewfinder")
+                        }
+                        Button {
+                            addEntry = .title
+                        } label: {
+                            Label("Scan DVD title", systemImage: "text.viewfinder")
                         }
                     } label: {
                         Label("Add", systemImage: "plus")
                     }
                 }
             }
-            .sheet(isPresented: $isAddingMedia) {
+            .sheet(item: $addEntry) { entry in
                 AddDVDView(
-                    startsWithScanner: startsAddFlowWithScanner,
+                    entry: entry,
                     initiallyWishlisted: isWishlist
                 )
             }

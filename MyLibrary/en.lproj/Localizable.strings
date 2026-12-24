@@ -23,6 +23,7 @@
 "Enter a title to search UPCMDB." = "Enter a title to search UPCMDB.";
 "Find by title" = "Find by title";
 "Scan DVD title" = "Scan DVD title";
+"Try again" = "Try again";
 "Text is recognized on device. The selected title is sent to UPCMDB for search." = "Text is recognized on device. The selected title is sent to UPCMDB for search.";
 "Title to search" = "Title to search";
 "Search UPCMDB" = "Search UPCMDB";
@@ -38,6 +39,8 @@
 "Scan a title" = "Scan a title";
 "Title scanning isn't supported on this device. Enter the title manually." = "Title scanning isn't supported on this device. Enter the title manually.";
 "Camera access is denied. Allow it in Settings or enter the title manually." = "Camera access is denied. Allow it in Settings or enter the title manually.";
+"Camera access is denied. Allow it in Settings or enter the DVD details manually." = "Camera access is denied. Allow it in Settings or enter the DVD details manually.";
+"The camera is unavailable. Try again or enter the DVD details manually." = "The camera is unavailable. Try again or enter the DVD details manually.";
 "The camera is unavailable. Try again or enter the title manually." = "The camera is unavailable. Try again or enter the title manually.";
 "The camera could not start. Check camera access in Settings or enter the title manually." = "The camera could not start. Check camera access in Settings or enter the title manually.";
 "The camera became unavailable. Check camera access in Settings or enter the title manually." = "The camera became unavailable. Check camera access in Settings or enter the title manually.";
