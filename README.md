@@ -6,6 +6,7 @@ My Library is a free, ad-free iOS app for keeping a personal DVD collection and 
 
 - Scan a DVD's UPC/EAN barcode, or enter it to look up available product details.
 - Scan or enter a DVD title to search UPCMDB, then review a possible match before saving.
+- Choose barcode or DVD title scanning from the + menu; allow camera access when prompted. If scanning is unavailable, retry or enter details manually.
 - Optionally open a Prime Video web search for the title; results are not imported.
 - Add DVDs manually when a catalog has no match.
 - Save DVD artwork, director, format, runtime, release year, genre, and notes.
