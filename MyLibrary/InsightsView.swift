@@ -32,14 +32,22 @@ struct InsightsView: View {
     }
 
     private func genreCounts(for mediaType: MediaType) -> [GenreCount] {
-        let grouped = Dictionary(
-            grouping: collectionItems.filter { $0.mediaType == mediaType && !$0.genre.isEmpty },
+        let items: [Book] = collectionItems.filter {
+            $0.mediaType == mediaType && !$0.genre.isEmpty
+        }
+        let grouped: [String: [Book]] = Dictionary(
+            grouping: items,
             by: \.genre
         )
-        return grouped.map { GenreCount(name: $0.key, count: $0.value.count) }
-            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
-            .prefix(5)
-            .map { $0 }
+        let counts: [GenreCount] = grouped.map { entry in
+            GenreCount(name: entry.key, count: entry.value.count)
+        }
+        let sortedCounts = counts.sorted { left, right in
+            left.count == right.count
+                ? left.name < right.name
+                : left.count > right.count
+        }
+        return Array(sortedCounts.prefix(5))
     }
 
     var body: some View {
