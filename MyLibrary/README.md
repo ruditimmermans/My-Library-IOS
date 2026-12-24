@@ -6,6 +6,7 @@ An original, local-first SwiftUI catalog for books and DVDs on iOS 17 and later.
 
 - Add books manually or look them up by title, keyword, or ISBN; scan an ISBN barcode.
 - Add DVDs manually or search movie metadata by title/keyword or DVD barcode; scan a UPC/EAN barcode.
+- Start the scanner directly from the collection or wishlist add menu, choose whether the scanned code is a book ISBN or DVD UPC/EAN, then review the lookup results before saving.
 - A DVD barcode scan automatically looks up its UPC/EAN code; review and edit any product/movie metadata before saving.
 - The About screen displays the app name and version from its bundle metadata, “Copyright 2027 by Rudi Timmermans”, and the GPLv3-or-later notice with a clickable license URL.
 - The app icon uses the user-authorized book artwork, kept square and placed on an opaque background for iOS.
@@ -44,6 +45,7 @@ My Library is een originele, lokaal opgeslagen SwiftUI-catalogus voor boeken en 
 
 - Voeg boeken handmatig toe of zoek ze op titel, trefwoord of ISBN; scan een ISBN-barcode.
 - Voeg dvd's handmatig toe of zoek filmgegevens op titel/trefwoord of dvd-barcode; scan een UPC/EAN-barcode.
+- Start de scanner rechtstreeks via het toevoegmenu van de collectie of verlanglijst, kies of de code een boek-ISBN of dvd-UPC/EAN is en controleer de zoekresultaten voordat je opslaat.
 - Een dvd-barcode wordt automatisch opgezocht als UPC/EAN-code; controleer en bewerk eventuele product- en filmgegevens voordat je opslaat.
 - Het scherm Over toont de appnaam en versie uit de bundelmetadata, “Copyright 2027 by Rudi Timmermans” en de GPL-licentietekst met een aanklikbare URL.
 - Het appicoon gebruikt de door de gebruiker geautoriseerde boekenillustratie, vierkant geplaatst op een ondoorzichtige achtergrond voor iOS.

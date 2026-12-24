@@ -6,6 +6,8 @@ struct AddMediaView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
 
+    var startsWithScanner = false
+
     @State private var mediaType: MediaType = .book
     @State private var lookupQuery = ""
     @State private var dvdLookupQuery = ""
@@ -30,6 +32,7 @@ struct AddMediaView: View {
     @State private var isLookingUp = false
     @State private var isLookingUpDVD = false
     @State private var showsScanner = false
+    @State private var scannedCodeForTypeChoice: String?
     @State private var errorMessage = ""
     @State private var showsError = false
 
@@ -191,7 +194,9 @@ struct AddMediaView: View {
                     BarcodeScannerView(
                         onCode: { code in
                             showsScanner = false
-                            if mediaType == .book {
+                            if startsWithScanner {
+                                scannedCodeForTypeChoice = code
+                            } else if mediaType == .book {
                                 isbn = code
                                 lookupQuery = code
                                 Task { await lookupBook() }
@@ -220,11 +225,41 @@ struct AddMediaView: View {
             } message: {
                 Text(errorMessage)
             }
+            .confirmationDialog(
+                "Choose the item type for this barcode",
+                isPresented: Binding(
+                    get: { scannedCodeForTypeChoice != nil },
+                    set: { if !$0 { scannedCodeForTypeChoice = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Book (ISBN)") {
+                    guard let code = scannedCodeForTypeChoice else { return }
+                    scannedCodeForTypeChoice = nil
+                    mediaType = .book
+                    isbn = code
+                    lookupQuery = code
+                    Task { await lookupBook() }
+                }
+                Button("DVD (UPC/EAN)") {
+                    guard let code = scannedCodeForTypeChoice else { return }
+                    scannedCodeForTypeChoice = nil
+                    mediaType = .dvd
+                    barcode = code
+                    Task { await searchDVDByBarcode(code) }
+                }
+                Button("Cancel", role: .cancel) {
+                    scannedCodeForTypeChoice = nil
+                }
+            }
             .task {
                 do {
                     tmdbToken = try TMDBCredentialStore.load() ?? ""
                 } catch {
                     showError(error.localizedDescription)
+                }
+                if startsWithScanner {
+                    openScanner()
                 }
             }
             .onChange(of: coverURL) {
