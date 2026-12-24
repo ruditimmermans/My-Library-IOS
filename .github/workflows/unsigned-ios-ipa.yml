@@ -23,7 +23,7 @@ jobs:
         run: |
           xcode_version="$(xcodebuild -version)"
           printf '%s\n' "$xcode_version"
-          echo "version=$(printf '%s\n' "$xcode_version" | awk 'NR == 1 {print $2}')" >> "$GITHUB_OUTPUT"
+          echo "version=$(printf '%s\n' "$xcode_version" | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
 
       - name: Test book and DVD barcode lookup
         run: |
@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/DerivedData
-          key: macos-15-intel-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('MyLibrary/MyLibrary.xcodeproj/project.pbxproj') }}-${{ github.sha }}
+          key: macos-15-intel-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('MyLibrary/MyLibrary.xcodeproj/project.pbxproj') }}-${{ hashFiles('MyLibrary/**') }}
           restore-keys: |
             macos-15-intel-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('MyLibrary/MyLibrary.xcodeproj/project.pbxproj') }}-
 
@@ -72,4 +72,5 @@ jobs:
           name: MyLibrary-unsigned-IPA
           path: ${{ runner.temp }}/MyLibrary-unsigned.ipa
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
