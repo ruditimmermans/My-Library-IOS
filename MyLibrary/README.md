@@ -1,0 +1,71 @@
+# My Library
+
+An original, local-first SwiftUI catalog for books and DVDs on iOS 17 and later. The interface is localized in English and Dutch and follows the language selected for the app in iOS.
+
+## Features
+
+- Add books manually or look them up by title, keyword, or ISBN; scan an ISBN barcode.
+- Add DVDs manually or search movie metadata by title/keyword or DVD barcode; scan a UPC/EAN barcode.
+- TMDB can fill in a DVD's director, film release year, synopsis, runtime, genres, and poster. Review and edit the result before saving.
+- Filter the collection and wishlist by media type, search and sort items, track books read and DVDs watched, and view separate statistics.
+- Import and export a CSV containing book/DVD details and progress. Book-only CSVs from the earlier version still import as books.
+
+The saved catalog stays on the device. Book lookups send the search to Google Books. DVD title searches and movie-detail requests go to [TMDB](https://developer.themoviedb.org/); barcode lookups send the code to [UPCitemdb](https://devs.upcitemdb.com/) and then search TMDB using the matched product title. UPCitemdb's no-sign-up trial allows 100 combined requests per day, and barcode coverage depends on its catalog. DVD lookup requires a TMDB API Read Access Token, which you enter in the form and the app stores in the device Keychain. Create a token in [TMDB API settings](https://www.themoviedb.org/settings/api). The app requests Dutch metadata from TMDB when Dutch is selected and English otherwise; availability depends on TMDB. A returned year is the film's release year, not the physical DVD edition date. Manual entry remains available without online lookup.
+
+The Credits screen displays the TMDB attribution in English and Dutch. This product uses the TMDB API but is not endorsed or certified by TMDB. Check TMDB's current terms before commercial distribution.
+
+## Export a signed IPA on a Mac
+
+This project was authored on Windows. The source ZIP does not contain a prebuilt IPA. The repository's `.github/workflows/unsigned-ios-ipa.yml` workflow builds an unsigned IPA on a hosted macOS runner and publishes it as a GitHub Actions artifact. **That IPA is unsigned and cannot be installed until you sign it.** To download it, open the repository's Actions tab, select the latest successful “Build unsigned iOS IPA” run, and download the `MyLibrary-unsigned-IPA` artifact. Creating a signed iOS IPA requires Apple's iOS SDK and signing tools on macOS.
+
+Prerequisites:
+
+- A Mac running a macOS version supported by Xcode 16 or newer, with Xcode and its iOS SDK installed.
+- An Apple ID and a signing team. A shareable Ad Hoc or App Store IPA normally requires Apple Developer Program membership and the matching signing certificate/profile. A free Personal Team is intended for limited development installs, not App Store distribution.
+
+Steps:
+
+1. Open `MyLibrary.xcodeproj` in Xcode and select the `MyLibrary` app target.
+2. In **Signing & Capabilities**, replace the placeholder bundle identifier `com.example.MyLibrary` with an identifier you control, select your Apple development team, and enable **Automatically manage signing** if appropriate for that team.
+3. Choose **Any iOS Device (arm64)** (or **Generic iOS Device**) as the run destination. Resolve any signing or version-number prompts before archiving.
+4. Choose **Product > Archive**. When the archive finishes, Xcode opens Organizer.
+5. In Organizer, select the archive and choose **Distribute App**. Select an export method that fits your provisioning and intended distribution (for example **Development** or **Ad Hoc** for device testing, or **App Store Connect** for TestFlight/App Store distribution). Choose **Export** rather than **Upload** when you need a local IPA file, then follow Xcode's signing and export prompts.
+6. Save the exported `.ipa` to the location Xcode offers. Install or distribute it only to devices allowed by the selected provisioning profile.
+
+Signing credentials stay on the Mac; do not put certificates or provisioning profiles in this source ZIP. The app's TMDB token is entered on-device and is not embedded in the build.
+
+## Nederlands
+
+My Library is een originele, lokaal opgeslagen SwiftUI-catalogus voor boeken en dvd's (iOS 17 en nieuwer). De interface is beschikbaar in het Engels en Nederlands en volgt de taal die je in iOS voor de app kiest.
+
+### Functies
+
+- Voeg boeken handmatig toe of zoek ze op titel, trefwoord of ISBN; scan een ISBN-barcode.
+- Voeg dvd's handmatig toe of zoek filmgegevens op titel/trefwoord of dvd-barcode; scan een UPC/EAN-barcode.
+- TMDB kan de regisseur, het filmjaar, de samenvatting, speelduur, genres en poster van een dvd invullen. Controleer en bewerk de gegevens voordat je opslaat.
+- Filter collectie en verlanglijst op mediatype, zoek en sorteer items, houd gelezen boeken en bekeken dvd's bij en bekijk afzonderlijke statistieken.
+- Importeer en exporteer een CSV met boek- en dvd-gegevens en voortgang. CSV-bestanden met alleen boeken uit een eerdere versie worden nog steeds als boeken geïmporteerd.
+
+De opgeslagen catalogus blijft op het apparaat. Zoekopdrachten voor boeken worden naar Google Books gestuurd. Dvd-titelzoekopdrachten en filmgegevens worden opgevraagd bij [TMDB](https://developer.themoviedb.org/); bij een barcodezoekopdracht wordt de code naar [UPCitemdb](https://devs.upcitemdb.com/) gestuurd en wordt de gevonden producttitel daarna bij TMDB gezocht. De gratis UPCitemdb-proefversie zonder registratie staat 100 gecombineerde verzoeken per dag toe; barcode-resultaten zijn afhankelijk van de catalogus. Voor online dvd-gegevens is een TMDB API Read Access-token nodig. Voer deze in het formulier in; de app bewaart de token in de sleutelhanger van het apparaat. Vraag een token aan via [TMDB API-instellingen](https://www.themoviedb.org/settings/api). Als Nederlands is geselecteerd vraagt de app Nederlandse TMDB-gegevens op; anders vraagt de app Engelse gegevens op. De beschikbaarheid is afhankelijk van TMDB. Het getoonde jaar is het jaar waarin de film is uitgebracht, niet de verschijningsdatum van de fysieke dvd. Handmatig toevoegen blijft mogelijk zonder online zoekfunctie.
+
+In het scherm Bronvermelding staat de TMDB-vermelding in het Nederlands en Engels. Dit product gebruikt de TMDB API, maar wordt niet onderschreven of gecertificeerd door TMDB. Controleer de actuele voorwaarden van TMDB voordat je de app commercieel verspreidt.
+
+### Een ondertekende IPA exporteren op een Mac
+
+Dit project is gemaakt op Windows. Het bron-ZIP bevat geen vooraf gebouwde IPA. De repositoryworkflow `.github/workflows/unsigned-ios-ipa.yml` bouwt een niet-ondertekende IPA op een gehoste macOS-runner en publiceert deze als GitHub Actions-artifact. **Deze IPA is niet ondertekend en kan pas worden geïnstalleerd nadat je deze zelf hebt ondertekend.** Open het tabblad Actions van de repository, selecteer de nieuwste geslaagde run “Build unsigned iOS IPA” en download het artifact `MyLibrary-unsigned-IPA`. Voor een ondertekende iOS-IPA zijn Apple's iOS SDK en ondertekeningshulpmiddelen op macOS nodig.
+
+Benodigdheden:
+
+- Een Mac met een macOS-versie die door Xcode 16 of nieuwer wordt ondersteund, met Xcode en de iOS SDK geïnstalleerd.
+- Een Apple ID en een ondertekeningsteam. Voor een deelbare Ad Hoc- of App Store-IPA zijn normaal gesproken een Apple Developer Program-lidmaatschap en het bijbehorende ondertekeningscertificaat/profiel nodig. Een gratis Personal Team is bedoeld voor beperkte ontwikkelinstallaties, niet voor App Store-distributie.
+
+Stappen:
+
+1. Open `MyLibrary.xcodeproj` in Xcode en selecteer het app-doel `MyLibrary`.
+2. Vervang bij **Signing & Capabilities** de tijdelijke bundle-ID `com.example.MyLibrary` door een ID die je beheert, selecteer je Apple-ontwikkelteam en schakel indien passend **Automatically manage signing** in.
+3. Kies **Any iOS Device (arm64)** (of **Generic iOS Device**) als uitvoerbestemming. Los eventuele ondertekenings- of versienummermeldingen op voordat je archiveert.
+4. Kies **Product > Archive**. Na het archiveren opent Xcode Organizer.
+5. Selecteer in Organizer het archief en kies **Distribute App**. Kies een exportmethode die past bij je profiel en distributiedoel (bijvoorbeeld **Development** of **Ad Hoc** om apparaten te testen, of **App Store Connect** voor TestFlight/App Store). Kies **Export** in plaats van **Upload** als je een lokaal IPA-bestand nodig hebt en volg de ondertekenings- en exportstappen van Xcode.
+6. Sla de geëxporteerde `.ipa` op waar Xcode dit aanbiedt. Installeer of verspreid het bestand alleen naar apparaten die door het gekozen provisioningprofiel zijn toegestaan.
+
+Bewaar ondertekeningsgegevens op de Mac; plaats certificaten of provisioningprofielen niet in deze broncode-ZIP. De TMDB-token wordt op het apparaat ingevoerd en is niet in de app-build opgenomen.

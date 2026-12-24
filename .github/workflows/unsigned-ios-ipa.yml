@@ -1,0 +1,57 @@
+name: Build unsigned iOS IPA
+
+on:
+  push:
+    branches:
+      - copilot/unsigned-ipa-build
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned iOS app
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build for generic iOS device without code signing
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MyLibrary/MyLibrary.xcodeproj \
+            -scheme MyLibrary \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package and verify unsigned IPA
+        run: |
+          set -euo pipefail
+          app_path="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/MyLibrary.app"
+          ipa_root="$RUNNER_TEMP/ipa-root"
+          ipa_path="$RUNNER_TEMP/MyLibrary-unsigned.ipa"
+          test -d "$app_path"
+          mkdir -p "$ipa_root/Payload"
+          ditto "$app_path" "$ipa_root/Payload/MyLibrary.app"
+          ditto -c -k --sequesterRsrc --keepParent "$ipa_root/Payload" "$ipa_path"
+          unzip -t "$ipa_path"
+          unzip -Z1 "$ipa_path" | grep -Fxq 'Payload/MyLibrary.app/Info.plist'
+
+      - name: Publish unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyLibrary-unsigned-IPA
+          path: ${{ runner.temp }}/MyLibrary-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
