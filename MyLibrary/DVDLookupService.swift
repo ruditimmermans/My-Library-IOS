@@ -24,6 +24,8 @@ struct DVDSearchResult: Decodable, Identifiable {
 struct DVDBarcodeProduct {
     let title: String
     let artworkURL: String?
+    let exactBarcodeMatch: Bool
+    let resultCount: Int
 }
 
 struct DVDMetadata {
@@ -259,6 +261,14 @@ struct DVDLookupService {
         return normalizedCode
     }
 
+    static func canonicalBarcode(_ barcode: String) -> String? {
+        guard let normalized = try? normalizeBarcode(barcode) else { return nil }
+        if normalized.count == 12 {
+            return "0" + normalized
+        }
+        return normalized
+    }
+
     func searchByBarcode(_ barcode: String) async throws -> DVDBarcodeProduct {
         let normalizedCode = try Self.normalizeBarcode(barcode)
 
@@ -283,16 +293,22 @@ struct DVDLookupService {
         }
 
         let barcodeResponse = try decoder.decode(UPCItemResponse.self, from: data)
-        guard let product = barcodeResponse.items?.first,
+        guard let products = barcodeResponse.items,
+              let product = products.first,
               !product.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DVDLookupError.barcodeNotFound
         }
+        let exactBarcodeMatch = products.count == 1 && [product.upc, product.ean]
+            .compactMap { $0 }
+            .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(normalizedCode) }
         return DVDBarcodeProduct(
             title: product.title,
             artworkURL: product.images?.first?.replacingOccurrences(
                 of: "http://",
                 with: "https://"
-            )
+            ),
+            exactBarcodeMatch: exactBarcodeMatch,
+            resultCount: products.count
         )
     }
 
@@ -421,5 +437,7 @@ private struct UPCItemResponse: Decodable {
     struct Product: Decodable {
         var title: String
         var images: [String]?
+        var upc: String?
+        var ean: String?
     }
 }
