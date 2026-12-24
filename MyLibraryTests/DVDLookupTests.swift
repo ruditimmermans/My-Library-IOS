@@ -284,6 +284,50 @@ enum DVDLookupTests {
                 precondition(!error.localizedDescription.contains(sampleKey))
             }
         }
+
+        let titleRequest = try UPCMDBService.titleRequest(title: " Blade & Runner ", key: sampleKey)
+        precondition(titleRequest.url?.path == "/api/v1/search")
+        precondition(URLComponents(url: titleRequest.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "Blade & Runner")
+        precondition(titleRequest.value(forHTTPHeaderField: "x-api-key") == sampleKey)
+        precondition(titleRequest.url?.absoluteString.contains(sampleKey) == false)
+        do {
+            _ = try UPCMDBService.titleRequest(title: " \n ", key: sampleKey)
+            preconditionFailure("An empty title must not be sent")
+        } catch UPCMDBError.invalidTitle {}
+        let second = body.replacingOccurrences(of: "Movie", with: "Other Movie")
+            .replacingOccurrences(of: "1999", with: "2001")
+        StubProtocol.responses[upcmdbHost] = (200, "[\(body),\(second)]")
+        let matches = try await upcmdb.search(title: "Movie", key: sampleKey)
+        precondition(matches.count == 2 && matches[0].title == "Movie" && matches[1].year == 2001)
+        precondition(matches[0].format == "DVD" && matches[0].edition == "Special edition")
+        let wrappedMatches = try UPCMDBService.parseTitleResults(data: Data("{\"status\":\"success\",\"data\":[\(body)]}".utf8))
+        precondition(wrappedMatches.count == 1 && wrappedMatches[0].title == "Movie")
+        let nonMovie = body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\"")
+        let filtered = try UPCMDBService.parseTitleResults(data: Data("[\(nonMovie)]".utf8))
+        precondition(filtered.isEmpty)
+        StubProtocol.responses[upcmdbHost] = (200, "[]")
+        let emptyMatches = try await upcmdb.search(title: "missing", key: sampleKey)
+        precondition(emptyMatches.isEmpty)
+        StubProtocol.responses[upcmdbHost] = (404, "")
+        do {
+            _ = try await upcmdb.search(title: "missing", key: sampleKey)
+            preconditionFailure("An undocumented 404 must not be reported as an empty search")
+        } catch UPCMDBError.providerStatus(404) {}
+        StubProtocol.responses[upcmdbHost] = (200, "{\"status\":\"error\"}")
+        do {
+            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
+            preconditionFailure("Malformed search response must be reported")
+        } catch UPCMDBError.invalidResponse {}
+        StubProtocol.responses[upcmdbHost] = (429, sampleKey)
+        do {
+            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
+            preconditionFailure("Search quota must be reported")
+        } catch UPCMDBError.rateLimited {}
+        StubProtocol.responses.removeValue(forKey: upcmdbHost)
+        do {
+            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
+            preconditionFailure("Network failure must be reported")
+        } catch is URLError {}
         print("DVD barcode lookup tests passed")
     }
 }

@@ -436,7 +436,7 @@ enum UPCMDBKeychain {
 #endif
 
 enum UPCMDBError: LocalizedError {
-    case invalidKey, keychain, unauthorized, rateLimited, notFound, invalidResponse
+    case invalidKey, keychain, unauthorized, rateLimited, notFound, invalidResponse, invalidTitle
     case providerStatus(Int)
 
     var errorDescription: String? {
@@ -447,6 +447,7 @@ enum UPCMDBError: LocalizedError {
         case .rateLimited: AppLocalization.string("The UPCMDB lookup quota was reached.")
         case .notFound: AppLocalization.string("UPCMDB did not find one matching physical movie release.")
         case .invalidResponse: AppLocalization.string("UPCMDB returned an unexpected response.")
+        case .invalidTitle: AppLocalization.string("Enter a title to search UPCMDB.")
         case let .providerStatus(status): AppLocalization.format("UPCMDB returned HTTP %lld.", Int64(status))
         }
     }
@@ -486,6 +487,55 @@ struct UPCMDBService {
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.timeoutInterval = 20
         return request
+    }
+
+    static func titleRequest(title: String, key: String) throws -> URLRequest {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { throw UPCMDBError.invalidTitle }
+        var components = URLComponents(string: "https://us-central1-upcmdb-cbae5.cloudfunctions.net/api/v1/search")
+        components?.queryItems = [URLQueryItem(name: "title", value: title)]
+        guard let url = components?.url else { throw UPCMDBError.invalidResponse }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(key, forHTTPHeaderField: "x-api-key")
+        request.timeoutInterval = 20
+        return request
+    }
+
+    func search(title: String, key: String) async throws -> [DVDTitleResult] {
+        let request = try Self.titleRequest(title: title, key: key)
+        let (data, response) = try await session.data(for: request, delegate: UPCMDBRedirectGuard())
+        guard let http = response as? HTTPURLResponse, http.url == request.url else {
+            throw UPCMDBError.invalidResponse
+        }
+        switch http.statusCode {
+        case 401, 403: throw UPCMDBError.unauthorized
+        case 429: throw UPCMDBError.rateLimited
+        case 200..<300: break
+        default: throw UPCMDBError.providerStatus(http.statusCode)
+        }
+        return try Self.parseTitleResults(data: data)
+    }
+
+    static func parseTitleResults(data: Data) throws -> [DVDTitleResult] {
+        let decoder = JSONDecoder()
+        let records: [UPCMDBRecord]
+        if let direct = try? decoder.decode([UPCMDBRecord].self, from: data) {
+            records = direct
+        } else if let wrapper = try? decoder.decode(UPCMDBSearchEnvelope.self, from: data),
+                  wrapper.status == "success" {
+            records = wrapper.data
+        } else {
+            throw UPCMDBError.invalidResponse
+        }
+        return records.compactMap { record in
+            let title = record.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty,
+                  record.type == nil || record.type?.lowercased() == "movie",
+                  record.mediaType == nil || record.mediaType?.lowercased() == "movie" else { return nil }
+            return DVDTitleResult(title: title, year: record.year, format: record.format,
+                                  edition: record.specialFeatures)
+        }
     }
 
     func lookup(barcode: String, key: String) async throws -> DVDBarcodeProduct {
@@ -532,6 +582,18 @@ struct UPCMDBService {
                                  exactBarcodeMatch: true, resultCount: 1, year: record.year,
                                  format: mappedFormat, edition: record.specialFeatures, imdbID: record.imdbID)
     }
+}
+
+struct DVDTitleResult {
+    let title: String
+    let year: Int?
+    let format: String?
+    let edition: String?
+}
+
+private struct UPCMDBSearchEnvelope: Decodable {
+    let status: String
+    let data: [UPCMDBRecord]
 }
 
 private struct UPCMDBEnvelope: Decodable {

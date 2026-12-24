@@ -5,6 +5,7 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 ## Features
 
 - Add DVDs manually or scan/enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode.
+- Scan a DVD title on device or type it to search UPCMDB. Tap a possible match and review the details before saving; a title match does not establish an exact edition.
 - An exact single product match is added automatically only when its barcode is not already in the collection or wishlist and usable artwork is downloaded. Duplicate barcodes and missing artwork require review; ambiguous matches and lookup failures leave manual entry available.
 - Store the director, disc format, runtime, genre, release year, notes, and cover artwork.
 - Search and sort the collection, keep a wishlist, and mark DVDs as watched.
@@ -14,6 +15,8 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 - Use the DVD-disc app icon.
 
 Barcode lookup uses [UPCitemdb](https://www.upcitemdb.com/) first and optionally [UPCMDB](https://upcmdb.com/) as a fallback for valid UPC-12 and EAN-13 physical movie releases. Create a UPCMDB account and enter its API key under **About → UPCMDB barcode lookup**; the masked key is stored in this device's Keychain, not in CSV exports, and can be removed there. UPCMDB currently advertises 500 free lookups per month; check its current plan and terms. A barcode is sent to UPCMDB only when a key is configured and the first provider has no exact single match. UPCMDB results must contain an exact barcode, movie type and supported disc format; missing artwork requires review rather than automatic saving. Catalog coverage varies; lookup failures, denied access, and quota limits leave manual entry available. Downloaded artwork is stored locally on the device.
+
+Title scanning uses on-device text recognition; after tapping recognized text, the text is sent to UPCMDB for search using the configured key. Edit the query and search again if needed. Selecting a result fills available title, year, format and edition details without saving; existing barcode and artwork are retained and should be checked. UPCMDB's [terms](https://upcmdb.com/terms) prohibit redistribution; check the current terms before sharing exported provider data.
 
 To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
 

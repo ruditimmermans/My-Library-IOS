@@ -1,2 +1,2 @@
 "CFBundleDisplayName" = "My Library";
-"NSCameraUsageDescription" = "Scan a DVD barcode to add it to your collection.";
+"NSCameraUsageDescription" = "Scan a DVD barcode or title to add it to your collection.";
