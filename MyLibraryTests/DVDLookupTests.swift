@@ -34,6 +34,9 @@ enum DVDLookupTests {
     static func run() async throws {
         let normalized = try DVDLookupService.normalizeBarcode("(012) 345-678905")
         precondition(normalized == "012345678905")
+        let photographedEAN = try DVDLookupService.normalizeBarcode("8 711875 958816")
+        precondition(photographedEAN == "8711875958816")
+        precondition(DVDLookupService.canonicalBarcode("8711875958816") == "08711875958816")
         precondition(DVDLookupService.canonicalBarcode("012345678905") == "00012345678905")
         precondition(DVDLookupService.canonicalBarcode("0012345678905") == DVDLookupService.canonicalBarcode("00012345678905"))
         precondition(DVDLookupService.canonicalBarcode("12345678") == DVDLookupService.canonicalBarcode("00000012345678"))
@@ -96,6 +99,14 @@ enum DVDLookupTests {
         let international = try await service.searchByBarcode("4006381333931")
         precondition(international.exactBarcodeMatch)
         precondition(StubProtocol.requestedBarcodes == ["4006381333931"])
+
+        StubProtocol.barcodeResponses = [
+            "8711875958816": (200, "{\"items\":[{\"title\":\"DVD\",\"ean\":\"8711875958816\"}]}")
+        ]
+        StubProtocol.requestedBarcodes = []
+        let photographedProduct = try await service.searchByBarcode(photographedEAN)
+        precondition(photographedProduct.exactBarcodeMatch)
+        precondition(StubProtocol.requestedBarcodes == ["8711875958816"])
 
         StubProtocol.requestedBarcodes = []
         StubProtocol.barcodeResponses = [

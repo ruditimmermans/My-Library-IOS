@@ -161,6 +161,27 @@ struct CatalogView: View {
                 } else {
                     ForEach(visibleItems) { item in
                         MediaRow(item: item)
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                if !item.isWishlisted {
+                                    Button {
+                                        item.isWatched = !(item.isWatched ?? false)
+                                    } label: {
+                                        Label(item.isWatched ?? false ? "Mark unwatched" : "Mark watched",
+                                              systemImage: item.isWatched ?? false ? "eye.slash" : "eye")
+                                    }
+                                    .tint(.green)
+                                }
+                            }
+                            .contextMenu {
+                                if !item.isWishlisted {
+                                    Button {
+                                        item.isWatched = !(item.isWatched ?? false)
+                                    } label: {
+                                        Label(item.isWatched ?? false ? "Mark unwatched" : "Mark watched",
+                                              systemImage: item.isWatched ?? false ? "eye.slash" : "eye")
+                                    }
+                                }
+                            }
                     }
                     .onDelete(perform: deleteItems)
                 }
@@ -335,33 +356,23 @@ private struct MediaRow: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                if item.isWishlisted {
+            if item.isWishlisted {
+                Button {
                     item.isWishlisted = false
-                } else {
-                    item.isWatched = !(item.isWatched ?? false)
+                } label: {
+                    Image(systemName: "film")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
                 }
-            } label: {
-                Image(systemName: item.isWishlisted
-                    ? "film"
-                    : isComplete ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(isComplete && !item.isWishlisted ? Color.green : Color.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Move to collection")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.isWishlisted
-                ? "Move to collection"
-                : (isComplete ? "Mark unwatched" : "Mark watched"))
         }
         .padding(.vertical, 4)
     }
 
     private var creator: String {
         item.director ?? ""
-    }
-
-    private var isComplete: Bool {
-        item.isWatched ?? false
     }
 }
 

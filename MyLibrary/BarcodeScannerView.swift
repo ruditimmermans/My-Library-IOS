@@ -14,7 +14,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             recognizedDataTypes: [
                 .barcode(symbologies: [.ean13, .ean8, .upce, .code128])
             ],
-            qualityLevel: .balanced,
+            qualityLevel: .accurate,
             recognizesMultipleItems: false,
             isHighFrameRateTrackingEnabled: false,
             isPinchToZoomEnabled: true,
@@ -35,6 +35,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         private let onCode: (String) -> Void
         private let onError: (String) -> Void
+        private var hasFinished = false
 
         init(onCode: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
             self.onCode = onCode
@@ -46,15 +47,26 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             didAdd addedItems: [RecognizedItem],
             allItems: [RecognizedItem]
         ) {
-            guard let barcode = addedItems.compactMap({ item -> RecognizedItem.Barcode? in
+            process(addedItems, scanner: dataScanner)
+        }
+
+        func dataScanner(
+            _ dataScanner: DataScannerViewController,
+            didUpdate updatedItems: [RecognizedItem],
+            allItems: [RecognizedItem]
+        ) {
+            process(updatedItems, scanner: dataScanner)
+        }
+
+        private func process(_ items: [RecognizedItem], scanner: DataScannerViewController) {
+            guard !hasFinished,
+                  let barcode = items.compactMap({ item -> RecognizedItem.Barcode? in
                 guard case let .barcode(barcode) = item else { return nil }
-                return barcode
+                return barcode.payloadStringValue == nil ? nil : barcode
             }).first else { return }
-            dataScanner.stopScanning()
-            guard let code = barcode.payloadStringValue else {
-                onError(AppLocalization.string("The barcode could not be read. Try scanning again or enter it manually."))
-                return
-            }
+            guard let code = barcode.payloadStringValue else { return }
+            hasFinished = true
+            scanner.stopScanning()
             if barcode.observation.symbology == .upce {
                 guard let expanded = DVDLookupService.expandedUPCE(code) else {
                     onError(AppLocalization.string("The UPC-E barcode could not be converted safely. Enter the full UPC-A barcode or add the item manually."))

@@ -69,6 +69,7 @@
 "Cancel" = "Cancel";
 "Save" = "Save";
 "Scan a barcode" = "Scan a barcode";
+"Show the entire barcode in good light. Move closer or pinch to zoom." = "Show the entire barcode in good light. Move closer or pinch to zoom.";
 "Done" = "Done";
 "Unable to find or scan this item" = "Unable to find or scan this item";
 "Barcode scanning isn't supported on this device. Enter the DVD barcode manually." = "Barcode scanning isn't supported on this device. Enter the DVD barcode manually.";

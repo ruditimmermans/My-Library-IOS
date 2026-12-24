@@ -121,6 +121,15 @@ struct AddDVDView: View {
                         }
                     )
                     .ignoresSafeArea()
+                    .overlay(alignment: .bottom) {
+                        Text("Show the entire barcode in good light. Move closer or pinch to zoom.")
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .padding(12)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .padding()
+                            .allowsHitTesting(false)
+                    }
                     .navigationTitle("Scan a barcode")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {

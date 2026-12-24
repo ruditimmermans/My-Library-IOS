@@ -15,6 +15,8 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 
 Barcode lookup uses UPCitemdb. Catalog coverage varies; imported, older, or uncommon releases may not be found. A successful lookup or usable cover is not guaranteed. Artwork that the app downloads is stored locally on the device.
 
+To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
+
 ## Data and compatibility
 
 The app retains its existing SwiftData `Book` model and legacy book-only columns as inert compatibility storage so existing DVD records can be preserved safely. The DVD interface shows DVD records only, and the app does not automatically delete existing book records.

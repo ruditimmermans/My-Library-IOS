@@ -69,6 +69,7 @@
 "Cancel" = "Annuleren";
 "Save" = "Opslaan";
 "Scan a barcode" = "Barcode scannen";
+"Show the entire barcode in good light. Move closer or pinch to zoom." = "Zorg dat de hele barcode goed verlicht zichtbaar is. Houd de camera dichterbij of knijp om in te zoomen.";
 "Done" = "Gereed";
 "Unable to find or scan this item" = "Dit item kan niet worden gevonden of gescand";
 "Barcode scanning isn't supported on this device. Enter the DVD barcode manually." = "Barcodes scannen wordt niet ondersteund op dit apparaat. Voer de dvd-barcode handmatig in.";
