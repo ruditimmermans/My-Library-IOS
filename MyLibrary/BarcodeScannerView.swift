@@ -51,12 +51,16 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
                 return barcode
             }).first else { return }
             dataScanner.stopScanning()
-            if barcode.observation.symbology == .upce {
-                onError(AppLocalization.string("UPC-E barcodes cannot be looked up safely yet. Enter the full UPC-A barcode or add the DVD manually."))
-                return
-            }
             guard let code = barcode.payloadStringValue else {
                 onError(AppLocalization.string("The barcode could not be read. Try scanning again or enter it manually."))
+                return
+            }
+            if barcode.observation.symbology == .upce {
+                guard let expanded = DVDLookupService.expandedUPCE(code) else {
+                    onError(AppLocalization.string("The UPC-E barcode could not be converted safely. Enter the full UPC-A barcode or add the item manually."))
+                    return
+                }
+                onCode(expanded)
                 return
             }
             onCode(code)

@@ -221,7 +221,7 @@ enum DVDLookupError: LocalizedError {
         case .invalidResponse:
             AppLocalization.string("The barcode service returned an unexpected response. Enter the DVD details manually or try again.")
         case .barcodeNotFound:
-            AppLocalization.string("No product matched this UPC/EAN barcode. The catalog does not contain every DVD, especially older releases.")
+            AppLocalization.string("No product matched this UPC/EAN barcode. The catalog does not contain every DVD, including imported or older releases.")
         case .barcodeRateLimited:
             AppLocalization.string("The barcode service rate limit was reached. Wait before trying again; the daily limit may also have been reached. You can enter the DVD details manually.")
         case let .providerStatus(status):
@@ -260,6 +260,37 @@ struct DVDLookupService {
     static func canonicalBarcode(_ barcode: String) -> String? {
         guard let normalized = try? normalizeBarcode(barcode) else { return nil }
         return String(repeating: "0", count: 14 - normalized.count) + normalized
+    }
+
+    static func expandedUPCE(_ barcode: String) -> String? {
+        let digits = Array(barcode.utf8)
+        guard digits.count == 8,
+              digits.allSatisfy({ (48...57).contains($0) }),
+              digits[0] == 48 || digits[0] == 49 else {
+            return nil
+        }
+
+        let prefix = String(decoding: digits[0...2], as: UTF8.self)
+        let body: String
+        switch digits[6] {
+        case 48...50:
+            body = prefix + String(decoding: [digits[6]], as: UTF8.self) + "0000"
+                + String(decoding: digits[3...5], as: UTF8.self)
+        case 51:
+            body = prefix + String(decoding: [digits[3]], as: UTF8.self) + "00000"
+                + String(decoding: digits[4...5], as: UTF8.self)
+        case 52:
+            body = prefix + String(decoding: digits[3...4], as: UTF8.self) + "00000"
+                + String(decoding: [digits[5]], as: UTF8.self)
+        default:
+            body = prefix + String(decoding: digits[3...5], as: UTF8.self) + "0000"
+                + String(decoding: [digits[6]], as: UTF8.self)
+        }
+        let checksum = body.utf8.enumerated().reduce(0) { total, entry in
+            total + Int(entry.element - 48) * (entry.offset.isMultiple(of: 2) ? 3 : 1)
+        }
+        guard (checksum + Int(digits[7] - 48)).isMultiple(of: 10) else { return nil }
+        return body + String(decoding: [digits[7]], as: UTF8.self)
     }
 
     func searchByBarcode(_ barcode: String) async throws -> DVDBarcodeProduct {

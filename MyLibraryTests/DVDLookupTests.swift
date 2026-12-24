@@ -8,6 +8,26 @@ enum DVDLookupTests {
         precondition(DVDLookupService.canonicalBarcode("0012345678905") == DVDLookupService.canonicalBarcode("00012345678905"))
         precondition(DVDLookupService.canonicalBarcode("12345678") == DVDLookupService.canonicalBarcode("00000012345678"))
         precondition(DVDLookupService.canonicalBarcode("1012345678905") != DVDLookupService.canonicalBarcode("012345678905"))
+        let compressedExamples = [
+            ("01234505", "012000003455"),
+            ("01234514", "012100003454"),
+            ("01234523", "012200003453"),
+            ("01234531", "012300000451"),
+            ("01234543", "012340000053"),
+            ("01234558", "012345000058"),
+            ("01234565", "012345000065"),
+            ("01234572", "012345000072"),
+            ("01234589", "012345000089"),
+            ("01234596", "012345000096"),
+            ("16543214", "165100004324")
+        ]
+        for (compressed, expanded) in compressedExamples {
+            precondition(DVDLookupService.expandedUPCE(compressed) == expanded)
+        }
+        precondition(DVDLookupService.expandedUPCE("01234506") == nil)
+        precondition(DVDLookupService.expandedUPCE("21234505") == nil)
+        precondition(DVDLookupService.expandedUPCE("1234505") == nil)
+        precondition(DVDLookupService.expandedUPCE("0123450A") == nil)
         precondition(CoverURLPolicy.secureRemoteURL(from: "https://image.tmdb.org/t/p/w500/poster.jpg") == nil)
         precondition(CoverURLPolicy.secureRemoteURL(from: "https://image.tmdb.org.example.com/cover.jpg") != nil)
         precondition(CoverURLPolicy.secureRemoteURL(from: "http://example.org/cover.jpg") == nil)
@@ -28,6 +48,24 @@ enum DVDLookupTests {
         let product = try await service.searchByBarcode("012345678905")
         precondition(product.title == "Movie" && product.exactBarcodeMatch && product.resultCount == 1)
         precondition(product.artworkURLs == ["https://example.org/broken.jpg", "https://example.org/cover.jpg"])
+
+        let expandedScan = DVDLookupService.expandedUPCE("16543214")!
+        StubProtocol.requestedBarcodes = []
+        StubProtocol.barcodeResponses = [
+            "165100004324": (200, "{\"items\":[{\"title\":\"Imported DVD\",\"ean\":\"0165100004324\"}]}")
+        ]
+        let imported = try await service.searchByBarcode(expandedScan)
+        precondition(imported.exactBarcodeMatch && imported.title == "Imported DVD")
+        precondition(DVDLookupService.canonicalBarcode(expandedScan) == DVDLookupService.canonicalBarcode("0165100004324"))
+        precondition(StubProtocol.requestedBarcodes == ["165100004324"])
+
+        StubProtocol.barcodeResponses = [
+            "4006381333931": (200, "{\"items\":[{\"title\":\"International release\",\"ean\":\"4006381333931\"}]}")
+        ]
+        StubProtocol.requestedBarcodes = []
+        let international = try await service.searchByBarcode("4006381333931")
+        precondition(international.exactBarcodeMatch)
+        precondition(StubProtocol.requestedBarcodes == ["4006381333931"])
 
         StubProtocol.requestedBarcodes = []
         StubProtocol.barcodeResponses = [
