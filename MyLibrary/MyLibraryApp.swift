@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 
+#if !CSV_TESTS
 @main
 struct MyLibraryApp: App {
     var body: some Scene {
@@ -10,8 +11,10 @@ struct MyLibraryApp: App {
         }
     }
 }
+#endif
 
 @Model
+// Keep the original entity and stored properties so existing DVD records remain readable.
 final class Book {
     var id: UUID
     var mediaTypeRaw: String?
@@ -37,7 +40,7 @@ final class Book {
 
     init(
         title: String,
-        mediaType: MediaType = .book,
+        mediaType: MediaType = .dvd,
         author: String = "",
         director: String? = nil,
         isbn: String = "",
@@ -73,16 +76,7 @@ final class Book {
     }
 }
 
-enum MediaType: String, CaseIterable, Identifiable, Hashable {
+enum MediaType: String {
     case book
     case dvd
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .book: AppLocalization.string("Book")
-        case .dvd: AppLocalization.string("DVD")
-        }
-    }
 }

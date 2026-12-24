@@ -7,7 +7,7 @@ struct ContentView: View {
         TabView {
             CatalogView(isWishlist: false)
                 .tabItem {
-                    Label("Collection", systemImage: "books.vertical")
+                    Label("DVD collection", systemImage: "film")
                 }
 
             CatalogView(isWishlist: true)
@@ -87,33 +87,9 @@ private struct AboutView: View {
     }
 }
 
-private enum MediaFilter: String, CaseIterable, Identifiable, Hashable {
-    case all = "All"
-    case books = "Books"
-    case dvds = "DVDs"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .all: AppLocalization.string("All")
-        case .books: AppLocalization.string("Books")
-        case .dvds: AppLocalization.string("DVDs")
-        }
-    }
-
-    func includes(_ mediaType: MediaType) -> Bool {
-        switch self {
-        case .all: true
-        case .books: mediaType == .book
-        case .dvds: mediaType == .dvd
-        }
-    }
-}
-
 private enum MediaSort: String, CaseIterable, Identifiable, Hashable {
     case title = "Title"
-    case creator = "Creator"
+    case director = "Director"
     case recentlyAdded = "Recently added"
 
     var id: String { rawValue }
@@ -121,7 +97,7 @@ private enum MediaSort: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .title: AppLocalization.string("Title")
-        case .creator: AppLocalization.string("Creator")
+        case .director: AppLocalization.string("Director")
         case .recentlyAdded: AppLocalization.string("Recently added")
         }
     }
@@ -129,12 +105,11 @@ private enum MediaSort: String, CaseIterable, Identifiable, Hashable {
 
 struct CatalogView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Book.title) private var allBooks: [Book]
+    @Query(sort: \Book.title) private var storedItems: [Book]
 
     let isWishlist: Bool
 
     @State private var searchText = ""
-    @State private var mediaFilter = MediaFilter.all
     @State private var sort = MediaSort.title
     @State private var isAddingMedia = false
     @State private var isImporting = false
@@ -145,29 +120,24 @@ struct CatalogView: View {
     @State private var startsAddFlowWithScanner = false
 
     private var visibleItems: [Book] {
-        let filtered = allBooks.filter { book in
-            guard book.isWishlisted == isWishlist else { return false }
-            guard mediaFilter.includes(book.mediaType) else { return false }
+        let filtered = storedItems.filter { item in
+            guard item.mediaType == .dvd, item.isWishlisted == isWishlist else { return false }
             guard !searchText.isEmpty else { return true }
             return [
-                book.title,
-                book.author,
-                book.director ?? "",
-                book.isbn,
-                book.barcode ?? "",
-                book.genre,
-                book.dvdFormat ?? ""
+                item.title,
+                item.director ?? "",
+                item.barcode ?? "",
+                item.genre,
+                item.dvdFormat ?? ""
             ]
                 .contains { $0.localizedCaseInsensitiveContains(searchText) }
         }
         switch sort {
         case .title:
             return filtered.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case .creator:
+        case .director:
             return filtered.sorted {
-                let firstCreator = $0.mediaType == .book ? $0.author : ($0.director ?? "")
-                let secondCreator = $1.mediaType == .book ? $1.author : ($1.director ?? "")
-                return firstCreator.localizedStandardCompare(secondCreator) == .orderedAscending
+                ($0.director ?? "").localizedStandardCompare($1.director ?? "") == .orderedAscending
             }
         case .recentlyAdded:
             return filtered.sorted { $0.dateAdded > $1.dateAdded }
@@ -177,35 +147,27 @@ struct CatalogView: View {
     var body: some View {
         NavigationStack {
             List {
-                Picker("Show", selection: $mediaFilter) {
-                    ForEach(MediaFilter.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-
                 if visibleItems.isEmpty {
                     ContentUnavailableView(
                         emptyStateTitle,
                         systemImage: emptyStateSymbol,
                         description: Text(searchText.isEmpty
                             ? AppLocalization.string(isWishlist
-                                ? "Save books and DVDs you hope to enjoy someday."
-                                : "Add books or DVDs to build your collection.")
-                            : AppLocalization.string("Try a different title, creator, barcode, or genre."))
+                                ? "Save DVDs you hope to enjoy someday."
+                                : "Add DVDs to build your collection.")
+                            : AppLocalization.string("Try a different title, director, barcode, or genre."))
                     )
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(visibleItems) { item in
                         MediaRow(item: item)
                     }
-                    .onDelete(perform: deleteBooks)
+                    .onDelete(perform: deleteItems)
                 }
             }
             .listStyle(.plain)
-            .navigationTitle(isWishlist ? "Wishlist" : "Collection")
-            .searchable(text: $searchText, prompt: "Search titles, creators, or barcodes")
+            .navigationTitle(isWishlist ? "Wishlist" : "DVD collection")
+            .searchable(text: $searchText, prompt: "Search titles, directors, or barcodes")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -219,7 +181,7 @@ struct CatalogView: View {
                             isImporting = true
                         }
                         Button("Export CSV", systemImage: "square.and.arrow.up") {
-                            exportDocument = LibraryCSVDocument(records: allBooks.map(LibraryCSVRecord.init(item:)))
+                            exportDocument = LibraryCSVDocument(records: storedItems.filter { $0.mediaType == .dvd }.map(LibraryCSVRecord.init(item:)))
                             isExporting = true
                         }
                     } label: {
@@ -247,7 +209,7 @@ struct CatalogView: View {
                 }
             }
             .sheet(isPresented: $isAddingMedia) {
-                AddMediaView(
+                AddDVDView(
                     startsWithScanner: startsAddFlowWithScanner,
                     initiallyWishlisted: isWishlist
                 )
@@ -277,21 +239,17 @@ struct CatalogView: View {
     }
 
     private var emptyStateTitle: String {
-        if !searchText.isEmpty { return AppLocalization.string("No matching items") }
+        if !searchText.isEmpty { return AppLocalization.string("No matching DVDs") }
         if isWishlist { return AppLocalization.string("Your wishlist is empty") }
-        switch mediaFilter {
-        case .all: return AppLocalization.string("Your collection is empty")
-        case .books: return AppLocalization.string("No books yet")
-        case .dvds: return AppLocalization.string("No DVDs yet")
-        }
+        return AppLocalization.string("Your DVD collection is empty")
     }
 
     private var emptyStateSymbol: String {
         if isWishlist { return "heart" }
-        return mediaFilter == .dvds ? "film" : "books.vertical"
+        return "film"
     }
 
-    private func deleteBooks(at offsets: IndexSet) {
+    private func deleteItems(at offsets: IndexSet) {
         for index in offsets {
             modelContext.delete(visibleItems[index])
         }
@@ -310,10 +268,8 @@ struct CatalogView: View {
             for record in records {
                 modelContext.insert(Book(
                     title: record.title,
-                    mediaType: record.mediaType,
-                    author: record.author,
+                    mediaType: .dvd,
                     director: record.director,
-                    isbn: record.isbn,
                     barcode: record.barcode,
                     dvdFormat: record.dvdFormat,
                     runtimeMinutes: record.runtimeMinutes,
@@ -321,8 +277,7 @@ struct CatalogView: View {
                     notes: record.notes,
                     coverURL: record.coverURL,
                     publishedYear: record.publishedYear,
-                    isRead: record.mediaType == .book && record.isRead,
-                    isWatched: record.mediaType == .dvd ? record.isWatched : nil,
+                    isWatched: record.isWatched,
                     isWishlisted: record.isWishlisted,
                     dateAdded: record.dateAdded
                 ))
@@ -347,9 +302,7 @@ private struct MediaRow: View {
                 coverReference: item.coverURL,
                 width: 42,
                 height: 58,
-                placeholderSymbol: item.isWishlisted
-                    ? "heart"
-                    : (item.mediaType == .dvd ? "film" : "book.closed")
+                placeholderSymbol: item.isWishlisted ? "heart" : "film"
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -369,10 +322,10 @@ private struct MediaRow: View {
                     if let year = item.publishedYear {
                         Text(String(year))
                     }
-                    if let minutes = item.runtimeMinutes, item.mediaType == .dvd {
+                    if let minutes = item.runtimeMinutes {
                         Text(AppLocalization.format("%lld min", Int64(minutes)))
                     }
-                    if let format = item.dvdFormat, item.mediaType == .dvd {
+                    if let format = item.dvdFormat {
                         Text(format)
                     }
                 }
@@ -382,35 +335,33 @@ private struct MediaRow: View {
 
             Spacer(minLength: 4)
 
-            if item.mediaType == .book || item.isWishlisted {
-                Button {
-                    if item.isWishlisted {
-                        item.isWishlisted = false
-                    } else {
-                        item.isRead.toggle()
-                    }
-                } label: {
-                    Image(systemName: item.isWishlisted
-                        ? "books.vertical"
-                        : isComplete ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(isComplete && !item.isWishlisted ? Color.green : Color.secondary)
+            Button {
+                if item.isWishlisted {
+                    item.isWishlisted = false
+                } else {
+                    item.isWatched = !(item.isWatched ?? false)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.isWishlisted
-                    ? "Move to collection"
-                    : (item.isRead ? "Mark unread" : "Mark read"))
+            } label: {
+                Image(systemName: item.isWishlisted
+                    ? "film"
+                    : isComplete ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(isComplete && !item.isWishlisted ? Color.green : Color.secondary)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.isWishlisted
+                ? "Move to collection"
+                : (isComplete ? "Mark unwatched" : "Mark watched"))
         }
         .padding(.vertical, 4)
     }
 
     private var creator: String {
-        item.mediaType == .book ? item.author : (item.director ?? "")
+        item.director ?? ""
     }
 
     private var isComplete: Bool {
-        item.mediaType == .book ? item.isRead : (item.isWatched ?? false)
+        item.isWatched ?? false
     }
 }
 

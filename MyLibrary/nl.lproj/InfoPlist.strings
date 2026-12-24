@@ -1,2 +1,2 @@
 "CFBundleDisplayName" = "Mijn Bibliotheek";
-"NSCameraUsageDescription" = "Scan de ISBN-barcode van een boek of de barcode van een dvd om deze aan je collectie toe te voegen.";
+"NSCameraUsageDescription" = "Scan een dvd-barcode om deze aan je collectie toe te voegen.";

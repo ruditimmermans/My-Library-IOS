@@ -1,5 +1,35 @@
 import Foundation
 
+final class StubProtocol: URLProtocol {
+    static var responses: [String: (Int, String)] = [:]
+    static var barcodeResponses: [String: (Int, String)] = [:]
+    static var requestedBarcodes: [String] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        let barcode = host == "api.upcitemdb.com"
+            ? URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "upc" })?.value
+            : nil
+        if let barcode { Self.requestedBarcodes.append(barcode) }
+        guard let (status, body) = barcode.flatMap({ Self.barcodeResponses[$0] }) ?? Self.responses[host] else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 enum DVDLookupTests {
     static func run() async throws {
         let normalized = try DVDLookupService.normalizeBarcode("(012) 345-678905")
@@ -189,5 +219,12 @@ enum DVDLookupTests {
         } catch DVDLookupError.invalidResponse {
         }
         print("DVD barcode lookup tests passed")
+    }
+}
+
+@main
+private struct DVDLookupTestRunner {
+    static func main() async throws {
+        try await DVDLookupTests.run()
     }
 }
