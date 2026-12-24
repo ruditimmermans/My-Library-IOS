@@ -19,12 +19,33 @@ enum DVDLookupTests {
         let service = DVDLookupService(session: URLSession(configuration: config))
         StubProtocol.responses = [
             "api.upcitemdb.com": (200, """
-            {"items":[{"title":"Movie","upc":"012345678905","ean":"0012345678905","images":["https://example.org/cover.jpg"]}]}
+            {"items":[{"title":"Movie","upc":"012345678905","ean":"0012345678905","images":["","http://example.org/broken.jpg","https://example.org/cover.jpg","https://example.org/cover.jpg","https://image.tmdb.org/cover.jpg"]}]}
             """)
         ]
         let product = try await service.searchByBarcode("012345678905")
         precondition(product.title == "Movie" && product.exactBarcodeMatch && product.resultCount == 1)
-        precondition(product.artworkURL == "https://example.org/cover.jpg")
+        precondition(product.artworkURLs == ["https://example.org/broken.jpg", "https://example.org/cover.jpg"])
+        var attempted: [String] = []
+        let cover = try await CoverDownload.firstAvailable(from: product.artworkURLs) { url in
+            attempted.append(url)
+            if url.contains("broken") { throw URLError(.cannotConnectToHost) }
+            return "local-cover:cover.jpg"
+        }
+        precondition(cover == .downloaded("local-cover:cover.jpg") && attempted == product.artworkURLs)
+        let missing = try await CoverDownload.firstAvailable(from: []) { _ in
+            preconditionFailure("An empty list must not trigger a download")
+        }
+        precondition(missing == .missing)
+        let failed = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
+            throw URLError(.cannotConnectToHost)
+        }
+        if case .failed = failed {} else { preconditionFailure("Failed covers must be reported") }
+        do {
+            _ = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
+                throw CancellationError()
+            }
+            preconditionFailure("Cancellation must be propagated")
+        } catch is CancellationError {}
 
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
         {"items":[{"title":"Movie","upc":"111111111111"}]}
@@ -42,7 +63,19 @@ enum DVDLookupTests {
         do {
             _ = try await service.searchByBarcode("012345678905")
             preconditionFailure("Rate limit not reported")
-        } catch DVDLookupError.barcodeLimitReached {
+        } catch DVDLookupError.barcodeRateLimited {
+        }
+        StubProtocol.responses["api.upcitemdb.com"] = (503, "")
+        do {
+            _ = try await service.searchByBarcode("012345678905")
+            preconditionFailure("Service error not reported")
+        } catch DVDLookupError.providerStatus(503) {
+        }
+        StubProtocol.responses["api.upcitemdb.com"] = (200, "{\"code\":\"SERVER_ERR\",\"message\":\"error\"}")
+        do {
+            _ = try await service.searchByBarcode("012345678905")
+            preconditionFailure("Provider error response treated as a miss")
+        } catch DVDLookupError.invalidResponse {
         }
         StubProtocol.responses["api.upcitemdb.com"] = (200, "not json")
         do {

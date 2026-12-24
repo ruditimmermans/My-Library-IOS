@@ -366,14 +366,13 @@ struct AddMediaView: View {
             let product = try await DVDLookupService().searchByBarcode(normalizedBarcode)
             title = product.title
             var coverWarning: String?
-            if let imageURL = product.artworkURL {
-                do {
-                    dvdBarcodeCoverReference = try await CoverImageStore.download(from: imageURL)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    coverWarning = error.localizedDescription
-                }
+            switch try await CoverDownload.firstAvailable(from: product.artworkURLs, download: CoverImageStore.download) {
+            case let .downloaded(reference):
+                dvdBarcodeCoverReference = reference
+            case .missing:
+                coverWarning = AppLocalization.string("The product catalog did not provide a usable DVD cover.")
+            case let .failed(message):
+                coverWarning = message
             }
 
             if product.exactBarcodeMatch && product.resultCount == 1 {
@@ -421,7 +420,7 @@ struct AddMediaView: View {
     private func appendCoverWarning(_ warning: String?) {
         guard let warning else { return }
         dvdLookupStatus += "\n" + AppLocalization.format(
-            "The DVD cover could not be downloaded: %@. The current cover was kept.",
+            "DVD cover unavailable: %@ The current cover was kept.",
             warning
         )
     }
