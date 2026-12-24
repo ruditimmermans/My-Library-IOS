@@ -1,4 +1,4 @@
-# My Library is free, ad-free, and allows you to maintain your own personal library and search through it quickly.
+# My Library app for IOS is free, ad-free, and allows you to maintain your own personal library and search through it quickly.
 
 With My Library, you can:
 - Add a book by scanning its barcode (capturing the title, author, cover, summary, publication date, publisher, etc.)
