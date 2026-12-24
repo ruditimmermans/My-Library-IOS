@@ -102,29 +102,33 @@ enum LibraryCSV {
     static func encode(_ records: [LibraryCSVRecord]) -> String {
         var rows = [headers.map(escape).joined(separator: ",")]
         let formatter = ISO8601DateFormatter()
-        rows.append(contentsOf: records.map { record in
-            [
-                record.mediaType.rawValue,
-                record.title,
-                record.author,
-                record.director ?? "",
-                record.isbn,
-                record.barcode ?? "",
-                record.dvdFormat ?? "",
-                record.runtimeMinutes.map(String.init) ?? "",
-                record.genre,
-                record.notes,
-                record.coverURL,
-                record.publishedYear.map(String.init) ?? "",
-                String(record.isRead),
-                String(record.isWatched),
-                String(record.isWishlisted),
-                formatter.string(from: record.dateAdded)
-            ]
-            .map(escape)
-            .joined(separator: ",")
-        })
+        rows.append(contentsOf: records.map { encodeRow($0, dateFormatter: formatter) })
         return rows.joined(separator: "\r\n")
+    }
+
+    private static func encodeRow(
+        _ record: LibraryCSVRecord,
+        dateFormatter: ISO8601DateFormatter
+    ) -> String {
+        let fields: [String] = [
+            record.mediaType.rawValue,
+            record.title,
+            record.author,
+            record.director ?? "",
+            record.isbn,
+            record.barcode ?? "",
+            record.dvdFormat ?? "",
+            record.runtimeMinutes.map(String.init) ?? "",
+            record.genre,
+            record.notes,
+            record.coverURL,
+            record.publishedYear.map(String.init) ?? "",
+            String(record.isRead),
+            String(record.isWatched),
+            String(record.isWishlisted),
+            dateFormatter.string(from: record.dateAdded)
+        ]
+        return fields.map(escape).joined(separator: ",")
     }
 
     static func decode(_ data: Data) throws -> [LibraryCSVRecord] {
