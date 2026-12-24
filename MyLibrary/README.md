@@ -2,6 +2,8 @@
 
 An original, local-first SwiftUI catalog for books and DVDs on iOS 17 and later. The interface is localized in English and Dutch and follows the language selected for the app in iOS.
 
+The localized home-screen and About screen name is “My Library” in English and “Mijn Bibliotheek” in Dutch. The app language selected in iOS can override the device language.
+
 ## Features
 
 - Add books manually or look them up by title, keyword, or ISBN; scan an ISBN barcode.
@@ -45,6 +47,8 @@ Signing credentials stay on the Mac; do not put certificates or provisioning pro
 ## Nederlands
 
 My Library is een originele, lokaal opgeslagen SwiftUI-catalogus voor boeken en dvd's (iOS 17 en nieuwer). De interface is beschikbaar in het Engels en Nederlands en volgt de taal die je in iOS voor de app kiest.
+
+De gelokaliseerde naam op het beginscherm en het scherm Over is “My Library” in het Engels en “Mijn Bibliotheek” in het Nederlands. De in iOS gekozen app-taal kan afwijken van de apparaattaal.
 
 ### Functies
 
