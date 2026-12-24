@@ -14,7 +14,6 @@
 		A10000000000000000000006 /* BarcodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* BarcodeScannerView.swift */; };
 		A10000000000000000000007 /* LibraryCSVDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* LibraryCSVDocument.swift */; };
 		A10000000000000000000008 /* DVDLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* DVDLookupService.swift */; };
-		A10000000000000000000009 /* TMDBCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* TMDBCredentialStore.swift */; };
 		A1000000000000000000000A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* Assets.xcassets */; };
 		A1000000000000000000000B /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Localization.swift */; };
 		A1000000000000000000000C /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* Localizable.strings */; };
@@ -32,7 +31,6 @@
 		B10000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000009 /* MyLibrary.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyLibrary.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1000000000000000000000A /* DVDLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DVDLookupService.swift; sourceTree = "<group>"; };
-		B1000000000000000000000B /* TMDBCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TMDBCredentialStore.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1000000000000000000000D /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		B1000000000000000000000E /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -87,7 +85,6 @@
 				B10000000000000000000006 /* BarcodeScannerView.swift */,
 				B10000000000000000000007 /* LibraryCSVDocument.swift */,
 				B1000000000000000000000A /* DVDLookupService.swift */,
-				B1000000000000000000000B /* TMDBCredentialStore.swift */,
 				B1000000000000000000000D /* Localization.swift */,
 				B1000000000000000000000C /* Assets.xcassets */,
 				C20000000000000000000001 /* Localizable.strings */,
@@ -176,7 +173,6 @@
 				A10000000000000000000006 /* BarcodeScannerView.swift in Sources */,
 				A10000000000000000000007 /* LibraryCSVDocument.swift in Sources */,
 				A10000000000000000000008 /* DVDLookupService.swift in Sources */,
-				A10000000000000000000009 /* TMDBCredentialStore.swift in Sources */,
 				A1000000000000000000000B /* Localization.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -25,9 +25,9 @@ jobs:
           printf '%s\n' "$xcode_version"
           echo "version=$(printf '%s\n' "$xcode_version" | awk 'NR == 1 {print $2}')" >> "$GITHUB_OUTPUT"
 
-      - name: Test book barcode lookup
+      - name: Test book and DVD barcode lookup
         run: |
-          swiftc MyLibrary/Localization.swift MyLibrary/BookLookupService.swift MyLibraryTests/BookLookupTests.swift -o "$RUNNER_TEMP/book-lookup-tests"
+          swiftc MyLibrary/Localization.swift MyLibrary/BookLookupService.swift MyLibrary/DVDLookupService.swift MyLibraryTests/BookLookupTests.swift MyLibraryTests/DVDLookupTests.swift -o "$RUNNER_TEMP/book-lookup-tests"
           "$RUNNER_TEMP/book-lookup-tests"
 
       - name: Restore Xcode build data cache

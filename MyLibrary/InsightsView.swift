@@ -135,19 +135,6 @@ struct InsightsView: View {
                     }
                 }
 
-                Section("Credits") {
-                    Image("TMDBLogo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 180)
-                        .accessibilityLabel("TMDB")
-                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                        .font(.footnote)
-                    if let tmdbURL = URL(string: "https://www.themoviedb.org") {
-                        Link("The Movie Database", destination: tmdbURL)
-                            .font(.footnote)
-                    }
-                }
             }
             .navigationTitle("Insights")
         }

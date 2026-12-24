@@ -1,6 +1,6 @@
 import Foundation
 
-private final class StubProtocol: URLProtocol {
+final class StubProtocol: URLProtocol {
     static var responses: [String: (Int, String)] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -77,6 +77,7 @@ private struct BookLookupTests {
             preconditionFailure("An invalid MARC 020 z must not count as an ISBN match")
         } catch BookLookupError.noResults(_) {
         }
+        try await DVDLookupTests.run()
         print("Book lookup tests passed")
     }
 }
