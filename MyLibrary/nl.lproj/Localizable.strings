@@ -2,7 +2,9 @@
 "Wishlist" = "Verlanglijst";
 "Insights" = "Inzichten";
 "About" = "Over";
+"Version %@" = "Versie %@";
 "Copyright 2027 by Rudi Timmermans" = "Copyright 2027 by Rudi Timmermans";
+"This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with this program. If not, see [http://www.gnu.org/licenses](http://www.gnu.org/licenses)." = "Dit programma is vrije software: u mag het herdistribueren en/of wijzigen onder de voorwaarden van de GNU General Public License, zoals gepubliceerd door de Free Software Foundation, versie 3 van de Licentie, of (naar uw keuze) een latere versie. Dit programma wordt verspreid in de hoop dat het nuttig zal zijn, maar ZONDER ENIGE GARANTIE; zelfs niet de impliciete garantie van VERKOOPBAARHEID of GESCHIKTHEID VOOR EEN BEPAALD DOEL. Zie de GNU General Public License voor meer informatie. U zou samen met dit programma een exemplaar van de GNU General Public License moeten hebben ontvangen. Zo niet, zie [http://www.gnu.org/licenses](http://www.gnu.org/licenses).";
 "All" = "Alles";
 "Books" = "Boeken";
 "DVDs" = "Dvd's";
@@ -53,6 +55,15 @@
 "Product found. Add your TMDB token to search movie details, or enter details manually and save the DVD." = "Product gevonden. Voeg je TMDB-token toe om filmgegevens te zoeken, of voer de gegevens handmatig in en sla de dvd op.";
 "Barcode product “%@” was found, but movie metadata lookup failed: %@. The product title and barcode are ready to edit or save." = "Barcodeproduct “%@” gevonden, maar het zoeken naar filmgegevens is mislukt: %@. De producttitel en barcode kunnen worden bewerkt of opgeslagen.";
 "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save." = "Barcode opzoeken mislukt: %@. De gescande code blijft behouden; voer de dvd-gegevens handmatig in en sla de dvd op.";
+"The DVD cover URL is invalid or insecure." = "De URL van de dvd-omslag is ongeldig of onveilig.";
+"The DVD cover service returned an invalid response." = "De dvd-omslagdienst heeft een ongeldig antwoord teruggegeven.";
+"The DVD cover service returned HTTP %lld." = "De dvd-omslagdienst heeft HTTP %lld teruggegeven.";
+"The DVD cover image is too large to save." = "De afbeelding van de dvd-omslag is te groot om op te slaan.";
+"The DVD cover service did not return a supported image." = "De dvd-omslagdienst heeft geen ondersteunde afbeelding teruggegeven.";
+"The downloaded DVD cover is not a valid image." = "De gedownloade dvd-omslag is geen geldige afbeelding.";
+"The DVD cover could not be saved on this device." = "De dvd-omslag kon niet op dit apparaat worden opgeslagen.";
+"The DVD cover could not be downloaded: %@. The current cover was kept." = "De dvd-omslag kon niet worden gedownload: %@. De huidige omslag is behouden.";
+"TMDB details are ready, but the movie cover could not be downloaded: %@. The current cover was kept." = "De TMDB-gegevens zijn klaar, maar de filmomslag kon niet worden gedownload: %@. De huidige omslag is behouden.";
 "Choose a match to fill the DVD details, then review and edit before saving." = "Kies een overeenkomst om de dvd-gegevens in te vullen. Controleer en bewerk ze voordat je opslaat.";
 "Scan ISBN barcode" = "ISBN-barcode scannen";
 "Scan DVD barcode" = "Dvd-barcode scannen";

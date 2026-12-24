@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     var body: some View {
@@ -31,13 +32,58 @@ struct ContentView: View {
 private struct AboutView: View {
     var body: some View {
         NavigationStack {
-            List {
-                Text(AppLocalization.string("Copyright 2027 by Rudi Timmermans"))
-                    .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(appDisplayName)
+                            .font(.title2.weight(.semibold))
+                        Text(AppLocalization.format("Version %@", appVersion))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text(AppLocalization.string("Copyright 2027 by Rudi Timmermans"))
+                        .foregroundStyle(.secondary)
+
+                    Divider()
+
+                    Text("GNU General Public License")
+                        .font(.headline)
+
+                    Text(licenseNotice)
+                        .font(.body)
+                        .textSelection(.enabled)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var appDisplayName: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleExecutable") as? String
+            ?? ""
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    private var licenseNotice: AttributedString {
+        let markdown = AppLocalization.string(
+            "This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with this program. If not, see [http://www.gnu.org/licenses](http://www.gnu.org/licenses)."
+        )
+        if let attributedNotice = try? AttributedString(markdown: markdown) {
+            return attributedNotice
+        }
+        return AttributedString(markdown.replacingOccurrences(
+            of: "[http://www.gnu.org/licenses](http://www.gnu.org/licenses)",
+            with: "http://www.gnu.org/licenses"
+        ))
     }
 }
 
@@ -282,19 +328,14 @@ private struct MediaRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Group {
-                if let coverURL = URL(string: item.coverURL), !item.coverURL.isEmpty {
-                    AsyncImage(url: coverURL) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        coverPlaceholder
-                    }
-                } else {
-                    coverPlaceholder
-                }
-            }
-            .frame(width: 42, height: 58)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            CoverArtworkView(
+                coverReference: item.coverURL,
+                width: 42,
+                height: 58,
+                placeholderSymbol: item.isWishlisted
+                    ? "heart"
+                    : (item.mediaType == .dvd ? "film" : "book.closed")
+            )
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
@@ -360,12 +401,41 @@ private struct MediaRow: View {
     private var isComplete: Bool {
         item.mediaType == .book ? item.isRead : (item.isWatched ?? false)
     }
+}
 
-    private var coverPlaceholder: some View {
+struct CoverArtworkView: View {
+    let coverReference: String
+    let width: CGFloat
+    let height: CGFloat
+    var placeholderSymbol = "film"
+
+    var body: some View {
+        Group {
+            if let image = CoverImageStore.image(for: coverReference) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if let remoteURL = CoverImageStore.remoteURL(from: coverReference) {
+                AsyncImage(url: remoteURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholder
+                    }
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var placeholder: some View {
         RoundedRectangle(cornerRadius: 8)
             .fill(Color(red: 0.91, green: 0.91, blue: 0.86))
             .overlay {
-                Image(systemName: item.isWishlisted ? "heart" : item.mediaType == .dvd ? "film" : "book.closed")
+                Image(systemName: placeholderSymbol)
                     .foregroundStyle(Color(red: 0.36, green: 0.47, blue: 0.39))
             }
     }
