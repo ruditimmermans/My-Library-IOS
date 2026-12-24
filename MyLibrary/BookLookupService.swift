@@ -63,9 +63,14 @@ struct BookLookupService {
 
         let identifiers = volume.industryIdentifiers ?? []
         let normalizedIdentifiers = identifiers.compactMap { Self.normalizedISBN($0.identifier) }
-        let isbn = identifiers.first(where: { $0.type == "ISBN_13" })?.identifier
-            ?? identifiers.first(where: { $0.type == "ISBN_10" })?.identifier
-            ?? requestedISBN
+        guard let isbn = identifiers.first(where: {
+            $0.type == "ISBN_13" && Self.normalizedISBN($0.identifier) != nil
+        })?.identifier
+            ?? identifiers.first(where: {
+                $0.type == "ISBN_10" && Self.normalizedISBN($0.identifier) != nil
+            })?.identifier else {
+            throw BookLookupError.noResults
+        }
         let year = volume.publishedDate.flatMap { value -> Int? in
             Int(value.prefix(4))
         }
