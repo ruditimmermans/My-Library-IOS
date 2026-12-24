@@ -1,10 +1,12 @@
 import SwiftData
 import SwiftUI
 import VisionKit
+import AVFoundation
 
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
 
     var startsWithScanner: Bool
 
@@ -23,6 +25,11 @@ struct AddDVDView: View {
     @State private var isWishlisted: Bool
     @State private var isLookingUpDVD = false
     @State private var showsScanner = false
+    @State private var showsTitleScanner = false
+    @State private var titleQuery = ""
+    @State private var titleResults: [DVDTitleResult] = []
+    @State private var titleSearchStatus = ""
+    @State private var isSearchingTitles = false
     @State private var errorMessage = ""
     @State private var showsError = false
 
@@ -43,7 +50,7 @@ struct AddDVDView: View {
                     } label: {
                         Label(isLookingUpDVD ? "Looking up..." : "Look up barcode", systemImage: "barcode.viewfinder")
                     }
-                    .disabled(isLookingUpDVD || barcode.isEmpty)
+                    .disabled(isLookingUpDVD || isSearchingTitles || barcode.isEmpty)
 
                     if isLookingUpDVD {
                         ProgressView("Contacting metadata services...")
@@ -57,6 +64,66 @@ struct AddDVDView: View {
                         openScanner()
                     } label: {
                         Label("Scan DVD barcode", systemImage: "barcode.viewfinder")
+                    }
+                    .disabled(isSearchingTitles || isLookingUpDVD)
+                }
+
+                Section("Find by title") {
+                    Button {
+                        Task { await openTitleScanner() }
+                    } label: {
+                        Label("Scan DVD title", systemImage: "text.viewfinder")
+                    }
+                    .disabled(isSearchingTitles || isLookingUpDVD)
+                    Text("Text is recognized on device. The selected title is sent to UPCMDB for search.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Title to search", text: Binding(
+                        get: { titleQuery },
+                        set: { updateTitleQuery($0) }
+                    ))
+                    Button("Search UPCMDB") {
+                        Task { await searchTitles() }
+                    }
+                    .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Search Amazon") {
+                        openAmazonSearch()
+                    }
+                    .disabled(titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text("This sends the title to Amazon. Return to this app to save manually or use UPCMDB.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Use title for manual entry") {
+                        title = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                        titleResults = []
+                        titleSearchStatus = AppLocalization.string("Review all DVD details, then save.")
+                    }
+                    .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if isSearchingTitles {
+                        ProgressView("Searching UPCMDB...")
+                    }
+                    if !titleSearchStatus.isEmpty {
+                        Text(titleSearchStatus)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !titleResults.isEmpty {
+                        Text("Choose a possible match, then review all details before saving. Existing barcode and cover are kept; verify they belong to this edition.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(titleResults.indices, id: \.self) { index in
+                            let result = titleResults[index]
+                            Button {
+                                selectTitleResult(result)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(result.title)
+                                    Text(titleResultDetails(result))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -104,7 +171,39 @@ struct AddDVDView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveMedia() }
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSearchingTitles || isLookingUpDVD || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .sheet(isPresented: $showsTitleScanner) {
+                NavigationStack {
+                    BarcodeScannerView.TitleScannerView(
+                        onTitle: { recognized in
+                            showsTitleScanner = false
+                            updateTitleQuery(recognized)
+                            Task { await searchTitles() }
+                        },
+                        onError: { message in
+                            showsTitleScanner = false
+                            showError(message)
+                        }
+                    )
+                    .ignoresSafeArea()
+                    .overlay(alignment: .bottom) {
+                        Text("Tap the highlighted DVD title. You can edit it after scanning.")
+                            .font(.footnote)
+                            .multilineTextAlignment(.center)
+                            .padding(12)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                            .padding()
+                            .allowsHitTesting(false)
+                    }
+                    .navigationTitle("Scan a title")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showsTitleScanner = false }
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $showsScanner) {
@@ -156,6 +255,94 @@ struct AddDVDView: View {
                 dvdBarcodeCoverReference = nil
             }
         }
+    }
+
+    private func updateTitleQuery(_ query: String) {
+        titleQuery = query
+        titleResults = []
+        titleSearchStatus = ""
+    }
+
+    private func openAmazonSearch() {
+        guard let url = AmazonTitleSearch.url(title: titleQuery, region: Locale.current.region?.identifier) else {
+            showError(AppLocalization.string("Enter a title before opening Amazon search."))
+            return
+        }
+        openURL(url) { accepted in
+            if !accepted {
+                showError(AppLocalization.string("Amazon search could not be opened. Try again or enter the DVD details manually."))
+            }
+        }
+    }
+
+    @MainActor
+    private func openTitleScanner() async {
+        guard DataScannerViewController.isSupported else {
+            showError(AppLocalization.string("Title scanning isn't supported on this device. Enter the title manually."))
+            return
+        }
+        let authorized = await AVCaptureDevice.requestAccess(for: .video)
+        guard authorized else {
+            showError(AppLocalization.string("Camera access is denied. Allow it in Settings or enter the title manually."))
+            return
+        }
+        guard DataScannerViewController.isAvailable else {
+            showError(AppLocalization.string("The camera is unavailable. Try again or enter the title manually."))
+            return
+        }
+        showsTitleScanner = true
+    }
+
+    @MainActor
+    private func searchTitles() async {
+        let query = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, !isSearchingTitles else { return }
+        titleResults = []
+        isSearchingTitles = true
+        titleSearchStatus = ""
+        defer { isSearchingTitles = false }
+        do {
+            guard let key = try UPCMDBKeychain.read() else {
+                titleSearchStatus = AppLocalization.string("Add a UPCMDB API key in About to search titles, or enter DVD details manually.")
+                return
+            }
+            let results = try await UPCMDBService().search(title: query, key: key)
+            guard titleQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+            titleResults = results
+            if results.isEmpty {
+                titleSearchStatus = AppLocalization.string("No matching titles found. Edit the search or enter DVD details manually.")
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard titleQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+            let message = error is URLError
+                ? AppLocalization.string("The network is unavailable or UPCMDB could not be reached.")
+                : error.localizedDescription
+            titleSearchStatus = AppLocalization.format("Title search failed: %@ You can retry or enter DVD details manually.", message)
+        }
+    }
+
+    private func titleResultDetails(_ result: DVDTitleResult) -> String {
+        let details = [result.year.map { String($0) }, result.format, result.edition]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return details.isEmpty ? AppLocalization.string("Edition details unavailable") : details.joined(separator: " · ")
+    }
+
+    private func selectTitleResult(_ result: DVDTitleResult) {
+        title = result.title
+        if let resultYear = result.year { year = String(resultYear) }
+        if let format = result.format?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
+           let mapped = ["dvd": "DVD", "blu-ray": "Blu-ray", "4k uhd": "4K UHD", "4k": "4K UHD", "uhd": "4K UHD"][format] {
+            dvdFormat = mapped
+        }
+        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let edition = result.edition {
+            notes = edition
+        }
+        titleResults = []
+        titleSearchStatus = AppLocalization.string("Match selected. Verify the edition and all DVD details, then save.")
     }
 
     private func openScanner() {
