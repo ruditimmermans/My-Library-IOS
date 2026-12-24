@@ -11,6 +11,7 @@ struct AddMediaView: View {
     @State private var mediaType: MediaType = .book
     @State private var lookupQuery = ""
     @State private var dvdLookupQuery = ""
+    @State private var googleBooksAPIKey = ""
     @State private var tmdbToken = ""
     @State private var dvdMatches: [DVDSearchResult] = []
     @State private var dvdBarcodeCoverReference: String?
@@ -67,6 +68,20 @@ struct AddMediaView: View {
                             Label(isLookingUp ? "Searching..." : "Look up book", systemImage: "magnifyingglass")
                         }
                         .disabled(isLookingUp)
+                        SecureField("Google Books API key", text: $googleBooksAPIKey)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if let googleAPIKeyURL = URL(string: "https://console.cloud.google.com/apis/credentials") {
+                            Link("Create a Google Books API key", destination: googleAPIKeyURL)
+                        }
+                        Text("Saved in this device's Keychain. Required for Google Books; Open Library and data.bn work without it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if !googleBooksAPIKey.isEmpty {
+                            Button("Forget saved Google Books API key", role: .destructive) {
+                                forgetGoogleBooksAPIKey()
+                            }
+                        }
                         if !bookLookupStatus.isEmpty {
                             Text(bookLookupStatus)
                                 .font(.caption)
@@ -265,6 +280,11 @@ struct AddMediaView: View {
             }
             .task {
                 do {
+                    googleBooksAPIKey = try GoogleBooksCredentialStore.load() ?? ""
+                } catch {
+                    showError(error.localizedDescription)
+                }
+                do {
                     tmdbToken = try TMDBCredentialStore.load() ?? ""
                 } catch {
                     showError(error.localizedDescription)
@@ -287,7 +307,11 @@ struct AddMediaView: View {
         isLookingUp = true
         defer { isLookingUp = false }
         do {
-            let result = try await BookLookupService().search(lookupQuery)
+            let apiKey = googleBooksAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !apiKey.isEmpty {
+                try GoogleBooksCredentialStore.save(apiKey)
+            }
+            let result = try await BookLookupService(apiKey: apiKey).search(lookupQuery)
             title = result.title
             author = result.author
             isbn = result.isbn
@@ -307,7 +331,7 @@ struct AddMediaView: View {
                 }
             } else if result.resultCount > 1 {
                 bookLookupStatus = AppLocalization.format(
-                    "Google Books returned %lld results. Review the selected details before saving.",
+                    "Book catalogs returned %lld results or conflicting matches. Review the selected details before saving.",
                     Int64(result.resultCount)
                 )
             } else if BookLookupService.normalizedISBN(lookupQuery) != nil {
@@ -317,6 +341,25 @@ struct AddMediaView: View {
             } else {
                 bookLookupStatus = AppLocalization.string("Book details found. Review and edit before saving.")
             }
+            if !result.providerWarnings.isEmpty {
+                bookLookupStatus += "\n" + AppLocalization.format(
+                    "Some book sources failed: %@ Results from other sources are shown.",
+                    result.providerWarnings.joined(separator: " ")
+                )
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func forgetGoogleBooksAPIKey() {
+        do {
+            try GoogleBooksCredentialStore.delete()
+            googleBooksAPIKey = ""
+            bookLookupStatus = AppLocalization.string("Saved Google Books API key removed from this device.")
         } catch {
             showError(error.localizedDescription)
         }
