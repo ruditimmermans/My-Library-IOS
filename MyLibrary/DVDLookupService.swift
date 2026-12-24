@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Security)
+import Security
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -8,6 +11,9 @@ struct DVDBarcodeProduct {
     let artworkURLs: [String]
     let exactBarcodeMatch: Bool
     let resultCount: Int
+    var year: Int? = nil
+    var format: String? = nil
+    var edition: String? = nil
 }
 
 enum CoverURLPolicy {
@@ -376,5 +382,175 @@ private struct UPCItemResponse: Decodable {
         var upc: String?
         var ean: String?
         var gtin: String?
+    }
+
+    #if canImport(Security)
+    enum UPCMDBKeychain {
+        private static let service = "com.mylibrary.upcmdb"
+        private static let account = "api-key"
+
+        private static var query: [String: Any] {
+            [kSecClass as String: kSecClassGenericPassword,
+             kSecAttrService as String: service,
+             kSecAttrAccount as String: account]
+        }
+
+        static func read() throws -> String? {
+            var attributes = query
+            attributes[kSecReturnData as String] = true
+            attributes[kSecMatchLimit as String] = kSecMatchLimitOne
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(attributes as CFDictionary, &result)
+            if status == errSecItemNotFound { return nil }
+            guard status == errSecSuccess, let data = result as? Data,
+                  let value = String(data: data, encoding: .utf8), !value.isEmpty else {
+                throw UPCMDBError.keychain
+            }
+            return value
+        }
+
+        static func save(_ value: String) throws {
+            let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else {
+                throw UPCMDBError.invalidKey
+            }
+            let data = Data(key.utf8)
+            let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            if status == errSecItemNotFound {
+                var attributes = query
+                attributes[kSecValueData as String] = data
+                attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+                guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { throw UPCMDBError.keychain }
+            } else if status != errSecSuccess {
+                throw UPCMDBError.keychain
+            }
+        }
+
+        static func remove() throws {
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw UPCMDBError.keychain }
+        }
+    }
+    #endif
+
+    enum UPCMDBError: LocalizedError {
+        case invalidKey, keychain, unauthorized, rateLimited, notFound, invalidResponse
+        case providerStatus(Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidKey: AppLocalization.string("Enter a valid UPCMDB API key.")
+            case .keychain: AppLocalization.string("The UPCMDB key could not be accessed in Keychain.")
+            case .unauthorized: AppLocalization.string("UPCMDB rejected the API key or its permissions.")
+            case .rateLimited: AppLocalization.string("The UPCMDB lookup quota was reached.")
+            case .notFound: AppLocalization.string("UPCMDB did not find one matching physical movie release.")
+            case .invalidResponse: AppLocalization.string("UPCMDB returned an unexpected response.")
+            case let .providerStatus(status): AppLocalization.format("UPCMDB returned HTTP %lld.", Int64(status))
+            }
+        }
+    }
+
+    private final class UPCMDBRedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest,
+                        completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+    }
+
+    struct UPCMDBService {
+        private let session: URLSession
+        init(session: URLSession = .shared) { self.session = session }
+
+        static func validBarcode(_ input: String) -> String? {
+            guard let code = try? DVDLookupService.normalizeBarcode(input),
+                  code.count == 12 || code.count == 13 else { return nil }
+            let digits = code.utf8.map { Int($0 - 48) }
+            let sum = digits.dropLast().reversed().enumerated().reduce(0) {
+                $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 3 : 1)
+            }
+            return (sum + digits.last!).isMultiple(of: 10) ? code : nil
+        }
+
+        static func request(barcode: String, key: String) throws -> URLRequest {
+            guard let code = validBarcode(barcode) else { throw DVDLookupError.invalidBarcode }
+            let path = code.count == 12 ? "v1/lookup/\(code)" : "v1/lookup/ean/\(code)"
+            guard let url = URL(string: "https://us-central1-upcmdb-cbae5.cloudfunctions.net/api/\(path)") else {
+                throw UPCMDBError.invalidResponse
+            }
+            var request = URLRequest(url: url)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            request.timeoutInterval = 20
+            return request
+        }
+
+        func lookup(barcode: String, key: String) async throws -> DVDBarcodeProduct {
+            let request = try Self.request(barcode: barcode, key: key)
+            let (data, response) = try await session.data(for: request, delegate: UPCMDBRedirectGuard())
+            guard let http = response as? HTTPURLResponse,
+                  http.url == request.url else { throw UPCMDBError.invalidResponse }
+            switch http.statusCode {
+            case 401, 403: throw UPCMDBError.unauthorized
+            case 404: throw UPCMDBError.notFound
+            case 429: throw UPCMDBError.rateLimited
+            case 200..<300: break
+            default: throw UPCMDBError.providerStatus(http.statusCode)
+            }
+            return try Self.parse(data: data, barcode: barcode)
+        }
+
+        static func parse(data: Data, barcode: String) throws -> DVDBarcodeProduct {
+            let decoder = JSONDecoder()
+            let record: UPCMDBRecord
+            if let direct = try? decoder.decode(UPCMDBRecord.self, from: data) {
+                record = direct
+            } else if let wrapper = try? decoder.decode(UPCMDBEnvelope.self, from: data),
+                      wrapper.status == "success" {
+                record = wrapper.data
+            } else {
+                throw UPCMDBError.invalidResponse
+            }
+            let identifiers = [record.upc.map { $0.count == 11 ? "0" + $0 : $0 }, record.ean].compactMap { $0 }
+            guard let scanned = validBarcode(barcode), !identifiers.isEmpty,
+                  identifiers.allSatisfy({ value in
+                      guard let valid = validBarcode(value) else { return false }
+                      return DVDLookupService.canonicalBarcode(valid) == DVDLookupService.canonicalBarcode(scanned)
+                  }),
+                  (record.type?.lowercased() == "movie" || record.mediaType?.lowercased() == "movie"),
+                  (record.type == nil || record.type?.lowercased() == "movie"),
+                  (record.mediaType == nil || record.mediaType?.lowercased() == "movie"),
+                  let format = record.format?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  let mappedFormat = ["dvd": "DVD", "blu-ray": "Blu-ray", "4k uhd": "4K UHD", "4k": "4K UHD", "uhd": "4K UHD"][format],
+                  !record.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw UPCMDBError.notFound
+            }
+            return DVDBarcodeProduct(title: record.title, artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []),
+                                     exactBarcodeMatch: true, resultCount: 1, year: record.year,
+                                     format: mappedFormat, edition: record.specialFeatures)
+        }
+    }
+
+    private struct UPCMDBEnvelope: Decodable {
+        let status: String
+        let data: UPCMDBRecord
+    }
+
+    private struct UPCMDBRecord: Decodable {
+        let upc: String?
+        let ean: String?
+        let title: String
+        let year: Int?
+        let format: String?
+        let type: String?
+        let mediaType: String?
+        let specialFeatures: String?
+        let images: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case upc, ean, title, year, format, type, mediaType, images
+            case specialFeatures = "special_features"
+        }
     }
 }

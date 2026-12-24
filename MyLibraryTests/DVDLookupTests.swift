@@ -4,11 +4,13 @@ final class StubProtocol: URLProtocol {
     static var responses: [String: (Int, String)] = [:]
     static var barcodeResponses: [String: (Int, String)] = [:]
     static var requestedBarcodes: [String] = []
+    static var lastRequest: URLRequest?
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.lastRequest = request
         guard let url = request.url, let host = url.host else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
@@ -228,6 +230,58 @@ enum DVDLookupTests {
             _ = try await service.searchByBarcode("012345678905")
             preconditionFailure("Invalid provider response not reported")
         } catch DVDLookupError.invalidResponse {
+        }
+
+        let upcmdb = UPCMDBService(session: URLSession(configuration: config))
+        let upcmdbHost = "us-central1-upcmdb-cbae5.cloudfunctions.net"
+        let sampleKey = "test-key-not-a-secret"
+        let body = """
+        {"upc":"012345678905","title":"Movie","year":1999,"format":"DVD","type":"movie","mediaType":"movie","special_features":"Special edition","images":["http://example.org/cover.jpg"]}
+        """
+        StubProtocol.responses[upcmdbHost] = (200, body)
+        let physical = try await upcmdb.lookup(barcode: "0012345678905", key: sampleKey)
+        precondition(physical.title == "Movie" && physical.year == 1999 && physical.format == "DVD")
+        precondition(physical.edition == "Special edition" && physical.artworkURLs == ["https://example.org/cover.jpg"])
+        precondition(StubProtocol.lastRequest?.value(forHTTPHeaderField: "x-api-key") == sampleKey)
+        precondition(StubProtocol.lastRequest?.url?.path == "/api/v1/lookup/ean/0012345678905")
+        precondition(StubProtocol.lastRequest?.url?.absoluteString.contains(sampleKey) == false)
+        let upcRequest = try UPCMDBService.request(barcode: "012345678905", key: sampleKey)
+        precondition(upcRequest.url?.path == "/api/v1/lookup/012345678905")
+        precondition(UPCMDBService.validBarcode("012345678906") == nil)
+        precondition(UPCMDBService.validBarcode("4006381333931") == "4006381333931")
+        precondition(UPCMDBService.validBarcode("12345678") == nil)
+        let wrapped = Data("{\"status\":\"success\",\"data\":\(body)}".utf8)
+        let wrappedProduct = try UPCMDBService.parse(data: wrapped, barcode: "012345678905")
+        precondition(wrappedProduct.title == "Movie")
+        let leadingZero = Data(body.replacingOccurrences(of: "012345678905", with: "12345678905").utf8)
+        let leadingProduct = try UPCMDBService.parse(data: leadingZero, barcode: "0012345678905")
+        precondition(leadingProduct.exactBarcodeMatch)
+        for invalid in [
+            body.replacingOccurrences(of: "012345678905", with: "4006381333931"),
+            body.replacingOccurrences(of: "\"DVD\"", with: "\"Digital\""),
+            body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\""),
+            body.replacingOccurrences(of: "\"title\":\"Movie\"", with: "\"ean\":\"4006381333931\",\"title\":\"Movie\""),
+            "[\(body),\(body)]"
+        ] {
+            do {
+                _ = try UPCMDBService.parse(data: Data(invalid.utf8), barcode: "012345678905")
+                preconditionFailure("UPCMDB accepted an unsafe result")
+            } catch UPCMDBError.notFound {
+            } catch UPCMDBError.invalidResponse {}
+        }
+        for status in [401, 403, 404, 429] {
+            StubProtocol.responses[upcmdbHost] = (status, sampleKey)
+            do {
+                _ = try await upcmdb.lookup(barcode: "012345678905", key: sampleKey)
+                preconditionFailure("UPCMDB failure was accepted")
+            } catch {
+                switch (status, error as? UPCMDBError) {
+                case (401, .some(.unauthorized)), (403, .some(.unauthorized)),
+                     (404, .some(.notFound)), (429, .some(.rateLimited)): break
+                default: preconditionFailure("Wrong UPCMDB error")
+                }
+                precondition(!error.localizedDescription.contains(sampleKey))
+            }
         }
         print("DVD barcode lookup tests passed")
     }

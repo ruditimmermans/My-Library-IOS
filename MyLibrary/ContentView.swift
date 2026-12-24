@@ -30,6 +30,10 @@ struct ContentView: View {
 }
 
 private struct AboutView: View {
+    @State private var upcmdbKey = ""
+    @State private var keyStored = false
+    @State private var keyMessage = ""
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -47,6 +51,47 @@ private struct AboutView: View {
 
                     Divider()
 
+                    Text("UPCMDB barcode lookup")
+                        .font(.headline)
+                    Text("Optional: add your UPCMDB API key to use its physical movie catalog after UPCitemdb. The key stays in this device's Keychain.")
+                        .font(.subheadline)
+                    Link("Get a UPCMDB API key", destination: URL(string: "https://upcmdb.com/")!)
+                    SecureField("UPCMDB API key", text: $upcmdbKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.password)
+                    HStack {
+                        Button("Save key") {
+                            do {
+                                try UPCMDBKeychain.save(upcmdbKey)
+                                upcmdbKey = ""
+                                keyStored = true
+                                keyMessage = AppLocalization.string("UPCMDB key saved.")
+                            } catch {
+                                keyMessage = error.localizedDescription
+                            }
+                        }
+                        .disabled(upcmdbKey.isEmpty)
+                        Button("Remove key", role: .destructive) {
+                            do {
+                                try UPCMDBKeychain.remove()
+                                upcmdbKey = ""
+                                keyStored = false
+                                keyMessage = AppLocalization.string("UPCMDB key removed.")
+                            } catch {
+                                keyMessage = error.localizedDescription
+                            }
+                        }
+                        .disabled(!keyStored)
+                    }
+                    Text(AppLocalization.string(keyStored ? "A UPCMDB key is stored." : "No UPCMDB key is stored."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if !keyMessage.isEmpty {
+                        Text(keyMessage).font(.caption)
+                    }
+                    Divider()
+
                     Text("GNU General Public License")
                         .font(.headline)
 
@@ -59,6 +104,13 @@ private struct AboutView: View {
             }
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                do {
+                    keyStored = try UPCMDBKeychain.read() != nil
+                } catch {
+                    keyMessage = error.localizedDescription
+                }
+            }
         }
     }
 
