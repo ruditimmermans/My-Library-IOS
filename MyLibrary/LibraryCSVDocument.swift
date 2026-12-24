@@ -152,7 +152,8 @@ enum LibraryCSV {
     }
 
     private static func escape(_ value: String) -> String {
-        guard value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r") else {
+        guard value.contains(",") || value.contains("\"") || value.contains("\n")
+                || value.contains("\r") || value.contains("\r\n") else {
             return value
         }
         return "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\""
