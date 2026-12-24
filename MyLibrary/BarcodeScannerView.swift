@@ -6,7 +6,7 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     var onError: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCode: onCode)
+        Coordinator(onCode: onCode, onError: onError)
     }
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -34,9 +34,11 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         private let onCode: (String) -> Void
+        private let onError: (String) -> Void
 
-        init(onCode: @escaping (String) -> Void) {
+        init(onCode: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
             self.onCode = onCode
+            self.onError = onError
         }
 
         func dataScanner(
@@ -44,11 +46,19 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
             didAdd addedItems: [RecognizedItem],
             allItems: [RecognizedItem]
         ) {
-            guard let code = addedItems.compactMap({ item -> String? in
+            guard let barcode = addedItems.compactMap({ item -> RecognizedItem.Barcode? in
                 guard case let .barcode(barcode) = item else { return nil }
-                return barcode.payloadStringValue
+                return barcode
             }).first else { return }
             dataScanner.stopScanning()
+            if barcode.observation.symbology == .upce {
+                onError(AppLocalization.string("UPC-E barcodes cannot be looked up safely yet. Enter the full UPC-A barcode or add the DVD manually."))
+                return
+            }
+            guard let code = barcode.payloadStringValue else {
+                onError(AppLocalization.string("The barcode could not be read. Try scanning again or enter it manually."))
+                return
+            }
             onCode(code)
         }
     }
