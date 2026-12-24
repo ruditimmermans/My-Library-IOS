@@ -192,9 +192,15 @@ struct AddDVDView: View {
             title = product.title
             if let foundYear = product.year { year = String(foundYear) }
             if let foundFormat = product.format { dvdFormat = foundFormat }
-            if let edition = product.edition, !edition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                notes = edition
+            if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                var details: [String] = []
+                if let edition = product.edition?.trimmingCharacters(in: .whitespacesAndNewlines), !edition.isEmpty {
+                    details.append(edition)
+                }
+                if let imdbID = product.imdbID?.trimmingCharacters(in: .whitespacesAndNewlines), !imdbID.isEmpty {
+                    details.append("IMDb: \(imdbID)")
+                }
+                notes = details.joined(separator: "\n")
             }
             var coverWarning: String?
             switch try await CoverDownload.firstAvailable(from: product.artworkURLs, download: CoverImageStore.download) {
@@ -207,12 +213,11 @@ struct AddDVDView: View {
             }
 
             private func lookupProduct(_ barcode: String) async throws -> DVDBarcodeProduct {
-                var firstProduct: DVDBarcodeProduct?
                 var firstError: Error?
                 do {
                     let product = try await DVDLookupService().searchByBarcode(barcode)
                     if product.exactBarcodeMatch && product.resultCount == 1 { return product }
-                    firstProduct = product
+                    firstError = DVDLookupError.barcodeNotFound
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
@@ -221,7 +226,6 @@ struct AddDVDView: View {
 
                 guard let key = try UPCMDBKeychain.read(),
                       UPCMDBService.validBarcode(barcode) != nil else {
-                    if let firstProduct { return firstProduct }
                     throw firstError ?? DVDLookupError.barcodeNotFound
                 }
                 do {
