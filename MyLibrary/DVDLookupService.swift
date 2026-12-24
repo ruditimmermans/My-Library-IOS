@@ -221,7 +221,7 @@ enum DVDLookupError: LocalizedError {
         case .invalidResponse:
             AppLocalization.string("The barcode service returned an unexpected response. Enter the DVD details manually or try again.")
         case .barcodeNotFound:
-            AppLocalization.string("No product matched this UPC/EAN barcode.")
+            AppLocalization.string("No product matched this UPC/EAN barcode. The catalog does not contain every DVD, especially older releases.")
         case .barcodeRateLimited:
             AppLocalization.string("The barcode service rate limit was reached. Wait before trying again; the daily limit may also have been reached. You can enter the DVD details manually.")
         case let .providerStatus(status):
@@ -259,15 +259,29 @@ struct DVDLookupService {
 
     static func canonicalBarcode(_ barcode: String) -> String? {
         guard let normalized = try? normalizeBarcode(barcode) else { return nil }
-        if normalized.count == 12 {
-            return "0" + normalized
-        }
-        return normalized
+        return String(repeating: "0", count: 14 - normalized.count) + normalized
     }
 
     func searchByBarcode(_ barcode: String) async throws -> DVDBarcodeProduct {
         let normalizedCode = try Self.normalizeBarcode(barcode)
+        do {
+            return try await lookup(normalizedCode, originalCode: normalizedCode)
+        } catch DVDLookupError.barcodeNotFound {
+            let alternate: String?
+            if normalizedCode.count == 12 {
+                alternate = "0" + normalizedCode
+            } else if (normalizedCode.count == 13 || normalizedCode.count == 14),
+                      normalizedCode.hasPrefix("0") {
+                alternate = String(normalizedCode.dropFirst())
+            } else {
+                alternate = nil
+            }
+            guard let alternate else { throw DVDLookupError.barcodeNotFound }
+            return try await lookup(alternate, originalCode: normalizedCode)
+        }
+    }
 
+    private func lookup(_ normalizedCode: String, originalCode: String) async throws -> DVDBarcodeProduct {
         var components = URLComponents(string: "https://api.upcitemdb.com/prod/trial/lookup")
         components?.queryItems = [URLQueryItem(name: "upc", value: normalizedCode)]
         guard let url = components?.url else { throw DVDLookupError.providerStatus(-1) }
@@ -298,24 +312,31 @@ struct DVDLookupService {
               let products = barcodeResponse.items else {
             throw DVDLookupError.invalidResponse
         }
-        guard let product = products.first,
-              !product.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard let product = products.first else {
+            if let total = barcodeResponse.total, total > 0 {
+                throw DVDLookupError.invalidResponse
+            }
             throw DVDLookupError.barcodeNotFound
         }
-        let exactBarcodeMatch = products.count == 1 && [product.upc, product.ean]
+        guard !product.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw DVDLookupError.invalidResponse
+        }
+        let resultCount = max(products.count, barcodeResponse.total ?? products.count)
+        let exactBarcodeMatch = resultCount == 1 && [product.upc, product.ean, product.gtin]
             .compactMap { $0 }
-            .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(normalizedCode) }
+            .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(originalCode) }
         return DVDBarcodeProduct(
             title: product.title,
             artworkURLs: CoverURLPolicy.candidates(from: product.images ?? []),
             exactBarcodeMatch: exactBarcodeMatch,
-            resultCount: products.count
+            resultCount: resultCount
         )
     }
 }
 
 private struct UPCItemResponse: Decodable {
     var code: String?
+    var total: Int?
     var items: [Product]?
 
     struct Product: Decodable {
@@ -323,5 +344,6 @@ private struct UPCItemResponse: Decodable {
         var images: [String]?
         var upc: String?
         var ean: String?
+        var gtin: String?
     }
 }

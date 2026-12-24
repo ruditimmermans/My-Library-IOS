@@ -4,7 +4,10 @@ enum DVDLookupTests {
     static func run() async throws {
         let normalized = try DVDLookupService.normalizeBarcode("(012) 345-678905")
         precondition(normalized == "012345678905")
-        precondition(DVDLookupService.canonicalBarcode("012345678905") == "0012345678905")
+        precondition(DVDLookupService.canonicalBarcode("012345678905") == "00012345678905")
+        precondition(DVDLookupService.canonicalBarcode("0012345678905") == DVDLookupService.canonicalBarcode("00012345678905"))
+        precondition(DVDLookupService.canonicalBarcode("12345678") == DVDLookupService.canonicalBarcode("00000012345678"))
+        precondition(DVDLookupService.canonicalBarcode("1012345678905") != DVDLookupService.canonicalBarcode("012345678905"))
         precondition(CoverURLPolicy.secureRemoteURL(from: "https://image.tmdb.org/t/p/w500/poster.jpg") == nil)
         precondition(CoverURLPolicy.secureRemoteURL(from: "https://image.tmdb.org.example.com/cover.jpg") != nil)
         precondition(CoverURLPolicy.secureRemoteURL(from: "http://example.org/cover.jpg") == nil)
@@ -25,6 +28,70 @@ enum DVDLookupTests {
         let product = try await service.searchByBarcode("012345678905")
         precondition(product.title == "Movie" && product.exactBarcodeMatch && product.resultCount == 1)
         precondition(product.artworkURLs == ["https://example.org/broken.jpg", "https://example.org/cover.jpg"])
+
+        StubProtocol.requestedBarcodes = []
+        StubProtocol.barcodeResponses = [
+            "012345678905": (404, ""),
+            "0012345678905": (200, "{\"total\":1,\"items\":[{\"title\":\"Old DVD\",\"gtin\":\"00012345678905\"}]}")
+        ]
+        let alternate = try await service.searchByBarcode("012345678905")
+        precondition(alternate.exactBarcodeMatch && alternate.title == "Old DVD")
+        precondition(StubProtocol.requestedBarcodes == ["012345678905", "0012345678905"])
+        StubProtocol.barcodeResponses = [
+            "0012345678905": (200, "{\"items\":[]}"),
+            "012345678905": (200, "{\"items\":[{\"title\":\"Old DVD\",\"upc\":\"012345678905\"}]}")
+        ]
+        StubProtocol.requestedBarcodes = []
+        let reverse = try await service.searchByBarcode("0012345678905")
+        precondition(reverse.exactBarcodeMatch)
+        precondition(StubProtocol.requestedBarcodes == ["0012345678905", "012345678905"])
+        StubProtocol.barcodeResponses = [
+            "00012345678905": (404, ""),
+            "0012345678905": (200, "{\"items\":[{\"title\":\"Old DVD\",\"ean\":\"0012345678905\"}]}")
+        ]
+        StubProtocol.requestedBarcodes = []
+        let padded = try await service.searchByBarcode("00012345678905")
+        precondition(padded.exactBarcodeMatch)
+        precondition(StubProtocol.requestedBarcodes == ["00012345678905", "0012345678905"])
+        StubProtocol.barcodeResponses = [
+            "0012345678905": (200, "{\"items\":[]}"),
+            "012345678905": (200, "{\"items\":[{\"title\":\"Old DVD\",\"upc\":\"012345678905\"}]}")
+        ]
+        StubProtocol.barcodeResponses["0012345678905"] = (429, "")
+        StubProtocol.requestedBarcodes = []
+        do {
+            _ = try await service.searchByBarcode("0012345678905")
+            preconditionFailure("Rate limits must stop retries")
+        } catch DVDLookupError.barcodeRateLimited {}
+        precondition(StubProtocol.requestedBarcodes == ["0012345678905"])
+        StubProtocol.barcodeResponses["0012345678905"] = (503, "")
+        StubProtocol.requestedBarcodes = []
+        do {
+            _ = try await service.searchByBarcode("0012345678905")
+            preconditionFailure("Service failures must stop retries")
+        } catch DVDLookupError.providerStatus(503) {}
+        precondition(StubProtocol.requestedBarcodes == ["0012345678905"])
+        StubProtocol.barcodeResponses = [
+            "012345678905": (404, ""),
+            "0012345678905": (429, "")
+        ]
+        do {
+            _ = try await service.searchByBarcode("012345678905")
+            preconditionFailure("A rate-limited alternate must not be reported as a miss")
+        } catch DVDLookupError.barcodeRateLimited {}
+        StubProtocol.barcodeResponses = ["12345678": (404, "")]
+        StubProtocol.requestedBarcodes = []
+        do {
+            _ = try await service.searchByBarcode("12345678")
+            preconditionFailure("Missing EAN-8 must be reported")
+        } catch DVDLookupError.barcodeNotFound {}
+        precondition(StubProtocol.requestedBarcodes == ["12345678"])
+        StubProtocol.barcodeResponses = [:]
+        StubProtocol.responses["api.upcitemdb.com"] = (200, """
+        {"total":2,"items":[{"title":"Movie","upc":"012345678905"}]}
+        """)
+        let partialPage = try await service.searchByBarcode("012345678905")
+        precondition(!partialPage.exactBarcodeMatch && partialPage.resultCount == 2)
         var attempted: [String] = []
         let cover = try await CoverDownload.firstAvailable(from: product.artworkURLs) { url in
             attempted.append(url)
