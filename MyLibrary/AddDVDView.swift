@@ -212,31 +212,6 @@ struct AddDVDView: View {
                 coverWarning = message
             }
 
-            private func lookupProduct(_ barcode: String) async throws -> DVDBarcodeProduct {
-                var firstError: Error?
-                do {
-                    let product = try await DVDLookupService().searchByBarcode(barcode)
-                    if product.exactBarcodeMatch && product.resultCount == 1 { return product }
-                    firstError = DVDLookupError.barcodeNotFound
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    firstError = error
-                }
-
-                guard let key = try UPCMDBKeychain.read(),
-                      UPCMDBService.validBarcode(barcode) != nil else {
-                    throw firstError ?? DVDLookupError.barcodeNotFound
-                }
-                do {
-                    return try await UPCMDBService().lookup(barcode: barcode, key: key)
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    throw error
-                }
-            }
-
             if product.exactBarcodeMatch && product.resultCount == 1 {
                 if try containsDVD(withBarcode: normalizedBarcode) {
                     dvdLookupStatus = AppLocalization.string(
@@ -266,6 +241,25 @@ struct AddDVDView: View {
                 error.localizedDescription
             )
         }
+    }
+
+    private func lookupProduct(_ barcode: String) async throws -> DVDBarcodeProduct {
+        var firstError: Error?
+        do {
+            let product = try await DVDLookupService().searchByBarcode(barcode)
+            if product.exactBarcodeMatch && product.resultCount == 1 { return product }
+            firstError = DVDLookupError.barcodeNotFound
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            firstError = error
+        }
+
+        guard let key = try UPCMDBKeychain.read(),
+              UPCMDBService.validBarcode(barcode) != nil else {
+            throw firstError ?? DVDLookupError.barcodeNotFound
+        }
+        return try await UPCMDBService().lookup(barcode: barcode, key: key)
     }
 
     @MainActor
