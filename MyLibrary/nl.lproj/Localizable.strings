@@ -29,6 +29,7 @@
 "This UPC/EAN is already in your library or wishlist. Review the details before saving another copy." = "Deze UPC/EAN staat al in je bibliotheek of verlanglijst. Controleer de gegevens voordat je nog een exemplaar opslaat.";
 "The barcode result was not one exact product match. Review the details before saving." = "De barcode leverde geen enkele exacte productovereenkomst op. Controleer de gegevens voordat je opslaat.";
 "Product found. Review the DVD details before saving." = "Product gevonden. Controleer de dvd-gegevens voordat je opslaat.";
+"The product catalog did not provide a usable DVD cover." = "De productcatalogus heeft geen bruikbare dvd-omslag geleverd.";
 "Version %@" = "Versie %@";
 "Copyright 2027 by Rudi Timmermans" = "Copyright 2027 by Rudi Timmermans";
 "This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with this program. If not, see [http://www.gnu.org/licenses](http://www.gnu.org/licenses)." = "Dit programma is vrije software: u mag het herdistribueren en/of wijzigen onder de voorwaarden van de GNU General Public License, zoals gepubliceerd door de Free Software Foundation, versie 3 van de Licentie, of (naar uw keuze) een latere versie. Dit programma wordt verspreid in de hoop dat het nuttig zal zijn, maar ZONDER ENIGE GARANTIE; zelfs niet de impliciete garantie van VERKOOPBAARHEID of GESCHIKTHEID VOOR EEN BEPAALD DOEL. Zie de GNU General Public License voor meer informatie. U zou samen met dit programma een exemplaar van de GNU General Public License moeten hebben ontvangen. Zo niet, zie [http://www.gnu.org/licenses](http://www.gnu.org/licenses).";
@@ -81,7 +82,7 @@
 "The DVD cover service did not return a supported image." = "De dvd-omslagdienst heeft geen ondersteunde afbeelding teruggegeven.";
 "The downloaded DVD cover is not a valid image." = "De gedownloade dvd-omslag is geen geldige afbeelding.";
 "The DVD cover could not be saved on this device." = "De dvd-omslag kon niet op dit apparaat worden opgeslagen.";
-"The DVD cover could not be downloaded: %@. The current cover was kept." = "De dvd-omslag kon niet worden gedownload: %@. De huidige omslag is behouden.";
+"DVD cover unavailable: %@ The current cover was kept." = "Dvd-omslag niet beschikbaar: %@ De huidige omslag is behouden.";
 "Scan ISBN barcode" = "ISBN-barcode scannen";
 "Scan DVD barcode" = "Dvd-barcode scannen";
 "Book details" = "Boekgegevens";
@@ -132,7 +133,7 @@
 "Enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode. Spaces, hyphens, and parentheses are ignored." = "Voer een UPC/EAN-barcode van 8, 12, 13 of 14 cijfers in. Spaties, koppeltekens en haakjes worden genegeerd.";
 "The barcode service returned an unexpected response. Enter the DVD details manually or try again." = "De barcodedienst gaf een onverwacht antwoord. Voer de dvd-gegevens handmatig in of probeer het opnieuw.";
 "No product matched this UPC/EAN barcode." = "Er is geen product gevonden voor deze UPC/EAN-barcode.";
-"The barcode service has reached its daily free limit. Try again tomorrow or enter the DVD details manually." = "De barcodedienst heeft de dagelijkse gratis limiet bereikt. Probeer het morgen opnieuw of voer de dvd-gegevens handmatig in.";
+"The barcode service rate limit was reached. Wait before trying again; the daily limit may also have been reached. You can enter the DVD details manually." = "De verzoeklimiet van de barcodedienst is bereikt. Wacht voordat je het opnieuw probeert; mogelijk is ook de daglimiet bereikt. Je kunt de dvd-gegevens handmatig invoeren.";
 "The metadata service returned HTTP %lld. Try again or enter the DVD details manually." = "De metadatadienst gaf HTTP %lld terug. Probeer het opnieuw of voer de dvd-gegevens handmatig in.";
 "The camera couldn't start scanning. %@" = "De camera kon het scannen niet starten. %@";
 "This CSV file does not have a supported header row." = "Dit CSV-bestand heeft geen ondersteunde kopregel.";

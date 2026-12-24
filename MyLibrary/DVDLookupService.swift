@@ -5,7 +5,7 @@ import UIKit
 
 struct DVDBarcodeProduct {
     let title: String
-    let artworkURL: String?
+    let artworkURLs: [String]
     let exactBarcodeMatch: Bool
     let resultCount: Int
 }
@@ -23,6 +23,51 @@ enum CoverURLPolicy {
             return nil
         }
         return components.url
+    }
+
+    static func candidates(from values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.compactMap { value in
+            guard var components = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return nil
+            }
+            if components.scheme?.lowercased() == "http" {
+                components.scheme = "https"
+            }
+            guard let upgraded = components.string,
+                  let url = secureRemoteURL(from: upgraded),
+                  seen.insert(url.absoluteString).inserted else {
+                return nil
+            }
+            return url.absoluteString
+        }
+    }
+}
+
+enum CoverDownloadResult: Equatable {
+    case downloaded(String)
+    case missing
+    case failed(String)
+}
+
+enum CoverDownload {
+    static func firstAvailable(
+        from urls: [String],
+        download: (String) async throws -> String
+    ) async throws -> CoverDownloadResult {
+        guard !urls.isEmpty else { return .missing }
+        var lastError = ""
+        for url in urls {
+            try Task.checkCancellation()
+            do {
+                return .downloaded(try await download(url))
+            } catch {
+                try Task.checkCancellation()
+                if error is CancellationError { throw error }
+                lastError = error.localizedDescription
+            }
+        }
+        return .failed(lastError)
     }
 }
 
@@ -166,7 +211,7 @@ enum DVDLookupError: LocalizedError {
     case invalidBarcode
     case invalidResponse
     case barcodeNotFound
-    case barcodeLimitReached
+    case barcodeRateLimited
     case providerStatus(Int)
 
     var errorDescription: String? {
@@ -177,8 +222,8 @@ enum DVDLookupError: LocalizedError {
             AppLocalization.string("The barcode service returned an unexpected response. Enter the DVD details manually or try again.")
         case .barcodeNotFound:
             AppLocalization.string("No product matched this UPC/EAN barcode.")
-        case .barcodeLimitReached:
-            AppLocalization.string("The barcode service has reached its daily free limit. Try again tomorrow or enter the DVD details manually.")
+        case .barcodeRateLimited:
+            AppLocalization.string("The barcode service rate limit was reached. Wait before trying again; the daily limit may also have been reached. You can enter the DVD details manually.")
         case let .providerStatus(status):
             AppLocalization.format("The metadata service returned HTTP %lld. Try again or enter the DVD details manually.", Int64(status))
         }
@@ -231,13 +276,13 @@ struct DVDLookupService {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw DVDLookupError.providerStatus(-1)
+            throw DVDLookupError.invalidResponse
         }
         if httpResponse.statusCode == 404 {
             throw DVDLookupError.barcodeNotFound
         }
         if httpResponse.statusCode == 429 {
-            throw DVDLookupError.barcodeLimitReached
+            throw DVDLookupError.barcodeRateLimited
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             throw DVDLookupError.providerStatus(httpResponse.statusCode)
@@ -249,8 +294,11 @@ struct DVDLookupService {
         } catch {
             throw DVDLookupError.invalidResponse
         }
-        guard let products = barcodeResponse.items,
-              let product = products.first,
+        guard barcodeResponse.code == nil || barcodeResponse.code == "OK",
+              let products = barcodeResponse.items else {
+            throw DVDLookupError.invalidResponse
+        }
+        guard let product = products.first,
               !product.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw DVDLookupError.barcodeNotFound
         }
@@ -259,10 +307,7 @@ struct DVDLookupService {
             .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(normalizedCode) }
         return DVDBarcodeProduct(
             title: product.title,
-            artworkURL: product.images?.first?.replacingOccurrences(
-                of: "http://",
-                with: "https://"
-            ),
+            artworkURLs: CoverURLPolicy.candidates(from: product.images ?? []),
             exactBarcodeMatch: exactBarcodeMatch,
             resultCount: products.count
         )
@@ -270,6 +315,7 @@ struct DVDLookupService {
 }
 
 private struct UPCItemResponse: Decodable {
+    var code: String?
     var items: [Product]?
 
     struct Product: Decodable {
