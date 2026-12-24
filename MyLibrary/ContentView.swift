@@ -247,7 +247,10 @@ struct CatalogView: View {
                 }
             }
             .sheet(isPresented: $isAddingMedia) {
-                AddMediaView(startsWithScanner: startsAddFlowWithScanner)
+                AddMediaView(
+                    startsWithScanner: startsAddFlowWithScanner,
+                    initiallyWishlisted: isWishlist
+                )
             }
             .fileImporter(
                 isPresented: $isImporting,
