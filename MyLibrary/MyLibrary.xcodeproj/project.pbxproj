@@ -8,9 +8,8 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* MyLibraryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* MyLibraryApp.swift */; };
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* ContentView.swift */; };
-		A10000000000000000000003 /* AddBookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* AddBookView.swift */; };
+		A10000000000000000000003 /* AddDVDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* AddDVDView.swift */; };
 		A10000000000000000000004 /* InsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* InsightsView.swift */; };
-		A10000000000000000000005 /* BookLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* BookLookupService.swift */; };
 		A10000000000000000000006 /* BarcodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* BarcodeScannerView.swift */; };
 		A10000000000000000000007 /* LibraryCSVDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* LibraryCSVDocument.swift */; };
 		A10000000000000000000008 /* DVDLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* DVDLookupService.swift */; };
@@ -23,9 +22,8 @@
 /* Begin PBXFileReference section */
 		B10000000000000000000001 /* MyLibraryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyLibraryApp.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		B10000000000000000000003 /* AddBookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddBookView.swift; sourceTree = "<group>"; };
+		B10000000000000000000003 /* AddDVDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddDVDView.swift; sourceTree = "<group>"; };
 		B10000000000000000000004 /* InsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsightsView.swift; sourceTree = "<group>"; };
-		B10000000000000000000005 /* BookLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookLookupService.swift; sourceTree = "<group>"; };
 		B10000000000000000000006 /* BarcodeScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarcodeScannerView.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 /* LibraryCSVDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCSVDocument.swift; sourceTree = "<group>"; };
 		B10000000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -36,12 +34,14 @@
 		B1000000000000000000000E /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B1000000000000000000000F /* nl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = nl; path = nl.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		B10000000000000000000010 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		B10000000000000000000011 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXVariantGroup section */
 		C20000000000000000000001 /* Localizable.strings */ = {
 			isa = PBXVariantGroup;
 			children = (
+				B10000000000000000000011 /* en */,
 				B1000000000000000000000E /* nl */,
 			);
 			name = Localizable.strings;
@@ -81,9 +81,8 @@
 			children = (
 				B10000000000000000000001 /* MyLibraryApp.swift */,
 				B10000000000000000000002 /* ContentView.swift */,
-				B10000000000000000000003 /* AddBookView.swift */,
+				B10000000000000000000003 /* AddDVDView.swift */,
 				B10000000000000000000004 /* InsightsView.swift */,
-				B10000000000000000000005 /* BookLookupService.swift */,
 				B10000000000000000000006 /* BarcodeScannerView.swift */,
 				B10000000000000000000007 /* LibraryCSVDocument.swift */,
 				B1000000000000000000000A /* DVDLookupService.swift */,
@@ -169,9 +168,8 @@
 			files = (
 				A10000000000000000000001 /* MyLibraryApp.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
-				A10000000000000000000003 /* AddBookView.swift in Sources */,
+				A10000000000000000000003 /* AddDVDView.swift in Sources */,
 				A10000000000000000000004 /* InsightsView.swift in Sources */,
-				A10000000000000000000005 /* BookLookupService.swift in Sources */,
 				A10000000000000000000006 /* BarcodeScannerView.swift in Sources */,
 				A10000000000000000000007 /* LibraryCSVDocument.swift in Sources */,
 				A10000000000000000000008 /* DVDLookupService.swift in Sources */,

@@ -1,14 +1,32 @@
-# My Library app for IOS is free, ad-free, and allows you to maintain your own personal library and search through it quickly.
+# My Library
 
-With My Library, you can:
-- Add a book by scanning its barcode (capturing the title, author, cover, summary, publication date, publisher, etc.)
-- Add a book to your library using its ISBN or a keyword
-- Add a book manually
-- Search for a book within your library
-- Organize your library by title, author, category, read/unread status, etc.
-- Export your library to an Excel file
-- Import a library that you previously exported
-- Manage your wishlist
-- View various statistics
+My Library is a free, ad-free iOS app for keeping a personal DVD collection and wishlist. Its app name and identity remain **My Library**.
 
-My Library uses Google, Amazon, Open Library, WorldCat, IsbnPlus, Moly, data.bn, Libris, ISFDB, and Biblio to look up the ISBNs for your books. If an ISBN cannot be found, it is because it does not appear in any of these services.
+## What it does
+
+- Scan a DVD's UPC/EAN barcode, or enter it to look up available product details.
+- Add DVDs manually when a catalog has no match.
+- Save DVD artwork, director, format, runtime, release year, genre, and notes.
+- Search and sort the collection, mark DVDs as watched, and keep a wishlist.
+- Review collection, watched, wishlist, and genre statistics.
+- Import and export the collection as CSV.
+- Read the app's About and GNU General Public License (GPL-3.0-or-later) information.
+- Use the DVD-disc app icon.
+
+Barcode lookup depends on external catalog coverage; older, imported, or otherwise uncommon releases may not be found. A missing catalog result does not prevent adding a DVD manually. Artwork availability likewise depends on the source.
+
+## Existing app data
+
+The app keeps its existing SwiftData model and legacy book-only columns as inert compatibility storage. This preserves the storage shape used by existing DVD records; the DVD-focused app surface does not expose book actions. Existing book records are not automatically deleted.
+
+This work does not introduce or promise a SwiftData schema migration. As with any app update, keep a separate backup of important data.
+
+If a previous version saved a Google Books API key, it remains in the device Keychain. The DVD-only app no longer uses or automatically removes it, and no in-app cleanup control is provided.
+
+## CSV files from older versions
+
+Older CSV exports can contain both DVD and non-DVD rows. Import only rows explicitly marked `media_type=dvd`; any non-DVD row causes the mixed file to be rejected. A legacy book-only CSV with no `media_type` column is also rejected when it contains book-only columns, because those rows cannot be identified as DVDs. Do not treat legacy non-DVD rows as DVDs or rely on converting them automatically. Keep an untouched copy of the original export before preparing it.
+
+## License
+
+My Library is distributed under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).

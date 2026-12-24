@@ -9,32 +9,18 @@ private struct GenreCount: Identifiable {
 }
 
 struct InsightsView: View {
-    @Query(sort: \Book.title) private var books: [Book]
+    @Query(sort: \Book.title) private var storedItems: [Book]
 
     private var collectionItems: [Book] {
-        books.filter { !$0.isWishlisted }
-    }
-
-    private var collectionBooks: [Book] {
-        collectionItems.filter { $0.mediaType == .book }
-    }
-
-    private var collectionDVDs: [Book] {
-        collectionItems.filter { $0.mediaType == .dvd }
-    }
-
-    private var readCount: Int {
-        collectionBooks.filter(\.isRead).count
+        storedItems.filter { $0.mediaType == .dvd && !$0.isWishlisted }
     }
 
     private var watchedCount: Int {
-        collectionDVDs.filter { $0.isWatched ?? false }.count
+        collectionItems.filter { $0.isWatched ?? false }.count
     }
 
-    private func genreCounts(for mediaType: MediaType) -> [GenreCount] {
-        let items: [Book] = collectionItems.filter {
-            $0.mediaType == mediaType && !$0.genre.isEmpty
-        }
+    private func genreCounts() -> [GenreCount] {
+        let items = collectionItems.filter { !$0.genre.isEmpty }
         let grouped: [String: [Book]] = Dictionary(
             grouping: items,
             by: \.genre
@@ -51,74 +37,36 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        let bookGenres = genreCounts(for: .book)
-        let dvdGenres = genreCounts(for: .dvd)
+        let dvdGenres = genreCounts()
         NavigationStack {
             List {
                 Section("Your collection") {
-                    MetricRow(title: AppLocalization.string("Books in your collection"), value: collectionBooks.count, symbol: "books.vertical")
-                    MetricRow(title: AppLocalization.string("DVDs in your collection"), value: collectionDVDs.count, symbol: "film")
-                    MetricRow(title: AppLocalization.string("Books read"), value: readCount, symbol: "checkmark.circle")
+                    MetricRow(title: AppLocalization.string("DVDs in your collection"), value: collectionItems.count, symbol: "film")
                     MetricRow(title: AppLocalization.string("DVDs watched"), value: watchedCount, symbol: "play.circle")
                 }
 
                 Section("Wishlist") {
                     MetricRow(
-                        title: AppLocalization.string("Books wanted"),
-                        value: books.filter { $0.isWishlisted && $0.mediaType == .book }.count,
-                        symbol: "book.closed"
-                    )
-                    MetricRow(
                         title: AppLocalization.string("DVDs wanted"),
-                        value: books.filter { $0.isWishlisted && $0.mediaType == .dvd }.count,
+                        value: storedItems.filter { $0.isWishlisted && $0.mediaType == .dvd }.count,
                         symbol: "film"
                     )
                 }
 
-                Section("Reading progress") {
-                    if collectionBooks.isEmpty {
-                        Text("Add books to start tracking your reading.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ProgressView(value: Double(readCount), total: Double(collectionBooks.count))
-                            .tint(Color(red: 0.25, green: 0.43, blue: 0.37))
-                        Text(AppLocalization.format(
-                            "%1$lld of %2$lld books marked as read",
-                            Int64(readCount),
-                            Int64(collectionBooks.count)
-                        ))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
                 Section("Viewing progress") {
-                    if collectionDVDs.isEmpty {
+                    if collectionItems.isEmpty {
                         Text("Add DVDs to start tracking what you've watched.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ProgressView(value: Double(watchedCount), total: Double(collectionDVDs.count))
+                        ProgressView(value: Double(watchedCount), total: Double(collectionItems.count))
                             .tint(Color(red: 0.25, green: 0.43, blue: 0.37))
                         Text(AppLocalization.format(
                             "%1$lld of %2$lld DVDs marked as watched",
                             Int64(watchedCount),
-                            Int64(collectionDVDs.count)
+                            Int64(collectionItems.count)
                         ))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                    }
-                }
-
-                if !bookGenres.isEmpty {
-                    Section("Book genres") {
-                        ForEach(bookGenres) { genre in
-                            HStack {
-                                Text(genre.name)
-                                Spacer()
-                                Text(genre.count.formatted())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
                     }
                 }
 

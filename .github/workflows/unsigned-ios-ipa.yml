@@ -25,10 +25,18 @@ jobs:
           printf '%s\n' "$xcode_version"
           echo "version=$(printf '%s\n' "$xcode_version" | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
 
-      - name: Test book and DVD barcode lookup
+      - name: Test DVD barcode lookup
         run: |
-          swiftc MyLibrary/Localization.swift MyLibrary/BookLookupService.swift MyLibrary/DVDLookupService.swift MyLibraryTests/BookLookupTests.swift MyLibraryTests/DVDLookupTests.swift -o "$RUNNER_TEMP/book-lookup-tests"
-          "$RUNNER_TEMP/book-lookup-tests"
+          swiftc MyLibrary/Localization.swift MyLibrary/DVDLookupService.swift MyLibraryTests/DVDLookupTests.swift -o "$RUNNER_TEMP/dvd-lookup-tests"
+          "$RUNNER_TEMP/dvd-lookup-tests"
+
+      - name: Test DVD CSV import and export
+        run: |
+          swiftc -parse-as-library -D CSV_TESTS -target "$(uname -m)-apple-macosx14.0" \
+            MyLibrary/MyLibraryApp.swift MyLibrary/LibraryCSVDocument.swift \
+            MyLibrary/Localization.swift MyLibraryTests/LibraryCSVTests.swift \
+            -o "$RUNNER_TEMP/dvd-csv-tests"
+          "$RUNNER_TEMP/dvd-csv-tests"
 
       - name: Restore Xcode build data cache
         uses: actions/cache@v6
