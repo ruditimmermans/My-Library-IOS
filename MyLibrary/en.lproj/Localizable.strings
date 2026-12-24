@@ -26,10 +26,10 @@
 "Text is recognized on device. The selected title is sent to UPCMDB for search." = "Text is recognized on device. The selected title is sent to UPCMDB for search.";
 "Title to search" = "Title to search";
 "Search UPCMDB" = "Search UPCMDB";
-"Search Amazon" = "Search Amazon";
-"This sends the title to Amazon. Return to this app to save manually or use UPCMDB." = "This sends the title to Amazon. Return to this app to save manually or use UPCMDB.";
-"Enter a title before opening Amazon search." = "Enter a title before opening Amazon search.";
-"Amazon search could not be opened. Try again or enter the DVD details manually." = "Amazon search could not be opened. Try again or enter the DVD details manually.";
+"Search Prime Video" = "Search Prime Video";
+"This sends the title to Prime Video. Return to this app to save manually or use UPCMDB." = "This sends the title to Prime Video. Return to this app to save manually or use UPCMDB.";
+"Enter a title before opening Prime Video search." = "Enter a title before opening Prime Video search.";
+"Prime Video search could not be opened. Try again or enter the DVD details manually." = "Prime Video search could not be opened. Try again or enter the DVD details manually.";
 "Use title for manual entry" = "Use title for manual entry";
 "Review all DVD details, then save." = "Review all DVD details, then save.";
 "Searching UPCMDB..." = "Searching UPCMDB...";

@@ -86,11 +86,11 @@ struct AddDVDView: View {
                         Task { await searchTitles() }
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Search Amazon") {
-                        openAmazonSearch()
+                    Button("Search Prime Video") {
+                        openPrimeVideoSearch()
                     }
                     .disabled(titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Text("This sends the title to Amazon. Return to this app to save manually or use UPCMDB.")
+                    Text("This sends the title to Prime Video. Return to this app to save manually or use UPCMDB.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Use title for manual entry") {
@@ -263,14 +263,14 @@ struct AddDVDView: View {
         titleSearchStatus = ""
     }
 
-    private func openAmazonSearch() {
-        guard let url = AmazonTitleSearch.url(title: titleQuery, region: Locale.current.region?.identifier) else {
-            showError(AppLocalization.string("Enter a title before opening Amazon search."))
+    private func openPrimeVideoSearch() {
+        guard let url = PrimeVideoTitleSearch.url(title: titleQuery) else {
+            showError(AppLocalization.string("Enter a title before opening Prime Video search."))
             return
         }
         openURL(url) { accepted in
             if !accepted {
-                showError(AppLocalization.string("Amazon search could not be opened. Try again or enter the DVD details manually."))
+                showError(AppLocalization.string("Prime Video search could not be opened. Try again or enter the DVD details manually."))
             }
         }
     }

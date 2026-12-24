@@ -18,7 +18,7 @@ Barcode lookup uses [UPCitemdb](https://www.upcitemdb.com/) first and optionally
 
 Title scanning uses on-device text recognition; after tapping recognized text, the text is sent to UPCMDB for search using the configured key. Edit the query and search again if needed. Selecting a result fills available title, year, format and edition details without saving; existing barcode and artwork are retained and should be checked. UPCMDB's [terms](https://upcmdb.com/terms) prohibit redistribution but do not clarify whether personal storage or CSV export is permitted; contact UPCMDB for clarification.
 
-The optional **Search Amazon** button sends the entered title to Amazon only when tapped. The system opens retail search results in the default browser or an associated app, without importing data; return to the app to enter details manually or search UPCMDB. The storefront follows the device region for the Netherlands, Belgium, Germany, UK, US, France, Italy, Spain, Canada and Australia; other or unknown regions fall back to amazon.com.
+The optional **Search Prime Video** button sends the entered title to Prime Video only when tapped. The system opens a Prime Video web search in the default browser or an associated app, without importing data; return to the app to enter details manually or search UPCMDB. Prime Video determines regional availability and storefront behavior; results can vary by location and account.
 
 To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
 
