@@ -236,12 +236,13 @@ enum DVDLookupTests {
         let upcmdbHost = "us-central1-upcmdb-cbae5.cloudfunctions.net"
         let sampleKey = "test-key-not-a-secret"
         let body = """
-        {"upc":"012345678905","title":"Movie","year":1999,"format":"DVD","type":"movie","mediaType":"movie","special_features":"Special edition","images":["http://example.org/cover.jpg"]}
+        {"upc":"012345678905","title":"Movie","year":1999,"format":"DVD","type":"movie","mediaType":"movie","special_features":"Special edition","imdbID":"tt0133093","images":["http://example.org/cover.jpg"]}
         """
         StubProtocol.responses[upcmdbHost] = (200, body)
         let physical = try await upcmdb.lookup(barcode: "0012345678905", key: sampleKey)
         precondition(physical.title == "Movie" && physical.year == 1999 && physical.format == "DVD")
         precondition(physical.edition == "Special edition" && physical.artworkURLs == ["https://example.org/cover.jpg"])
+        precondition(physical.imdbID == "tt0133093")
         precondition(StubProtocol.lastRequest?.value(forHTTPHeaderField: "x-api-key") == sampleKey)
         precondition(StubProtocol.lastRequest?.url?.path == "/api/v1/lookup/ean/0012345678905")
         precondition(StubProtocol.lastRequest?.url?.absoluteString.contains(sampleKey) == false)

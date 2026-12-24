@@ -14,6 +14,7 @@ struct DVDBarcodeProduct {
     var year: Int? = nil
     var format: String? = nil
     var edition: String? = nil
+    var imdbID: String? = nil
 }
 
 enum CoverURLPolicy {
@@ -529,7 +530,7 @@ struct UPCMDBService {
         }
         return DVDBarcodeProduct(title: record.title, artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []),
                                  exactBarcodeMatch: true, resultCount: 1, year: record.year,
-                                 format: mappedFormat, edition: record.specialFeatures)
+                                 format: mappedFormat, edition: record.specialFeatures, imdbID: record.imdbID)
     }
 }
 
@@ -548,9 +549,10 @@ private struct UPCMDBRecord: Decodable {
     let mediaType: String?
     let specialFeatures: String?
     let images: [String]?
+    let imdbID: String?
 
     enum CodingKeys: String, CodingKey {
-        case upc, ean, title, year, format, type, mediaType, images
+        case upc, ean, title, year, format, type, mediaType, images, imdbID
         case specialFeatures = "special_features"
     }
 }
