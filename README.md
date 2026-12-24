@@ -10,3 +10,5 @@ With My Library, you can:
 - Import a library that you previously exported
 - Manage your wishlist
 - View various statistics
+
+My Library uses Google, Amazon, Open Library, WorldCat, IsbnPlus, Moly, data.bn, Libris, ISFDB, and Biblio to look up the ISBNs for your books. If an ISBN cannot be found, it is because it does not appear in any of these services.
