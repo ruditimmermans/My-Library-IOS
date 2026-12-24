@@ -10,9 +10,7 @@ struct AddMediaView: View {
 
     @State private var mediaType: MediaType = .book
     @State private var lookupQuery = ""
-    @State private var dvdLookupQuery = ""
-    @State private var tmdbToken = ""
-    @State private var dvdMatches: [DVDSearchResult] = []
+    @State private var googleBooksAPIKey = ""
     @State private var dvdBarcodeCoverReference: String?
     @State private var bookLookupStatus = ""
     @State private var dvdLookupStatus = ""
@@ -67,6 +65,20 @@ struct AddMediaView: View {
                             Label(isLookingUp ? "Searching..." : "Look up book", systemImage: "magnifyingglass")
                         }
                         .disabled(isLookingUp)
+                        SecureField("Google Books API key", text: $googleBooksAPIKey)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if let googleAPIKeyURL = URL(string: "https://console.cloud.google.com/apis/credentials") {
+                            Link("Create a Google Books API key", destination: googleAPIKeyURL)
+                        }
+                        Text("Saved in this device's Keychain. Required for Google Books; Open Library and data.bn work without it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if !googleBooksAPIKey.isEmpty {
+                            Button("Forget saved Google Books API key", role: .destructive) {
+                                forgetGoogleBooksAPIKey()
+                            }
+                        }
                         if !bookLookupStatus.isEmpty {
                             Text(bookLookupStatus)
                                 .font(.caption)
@@ -75,17 +87,6 @@ struct AddMediaView: View {
                     }
 
                     if mediaType == .dvd {
-                        TextField("DVD title or keywords", text: $dvdLookupQuery)
-                            .textInputAutocapitalization(.words)
-                            .onSubmit { Task { await searchDVDByTitle() } }
-
-                        Button {
-                            Task { await searchDVDByTitle() }
-                        } label: {
-                            Label(isLookingUpDVD ? "Searching..." : "Search DVD metadata", systemImage: "magnifyingglass")
-                        }
-                        .disabled(isLookingUpDVD)
-
                         TextField("Barcode / UPC (optional)", text: $barcode)
                             .keyboardType(.numbersAndPunctuation)
 
@@ -96,20 +97,6 @@ struct AddMediaView: View {
                         }
                         .disabled(isLookingUpDVD || barcode.isEmpty)
 
-                        SecureField("TMDB API Read Access Token", text: $tmdbToken)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        if let tokenURL = URL(string: "https://www.themoviedb.org/settings/api") {
-                            Link("Get a TMDB API token", destination: tokenURL)
-                        }
-                        Text("Saved in this device's Keychain. Required for DVD metadata.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if !tmdbToken.isEmpty {
-                            Button("Forget saved TMDB token", role: .destructive) {
-                                forgetTMDBToken()
-                            }
-                        }
                         if isLookingUpDVD {
                             ProgressView("Contacting metadata services...")
                         }
@@ -117,14 +104,6 @@ struct AddMediaView: View {
                             Text(dvdLookupStatus)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                        }
-                        if !dvdMatches.isEmpty {
-                            ForEach(dvdMatches) { match in
-                                DVDMatchRow(match: match) {
-                                    Task { await selectDVDMatch(match) }
-                                }
-                                .disabled(isLookingUpDVD)
-                            }
                         }
                     }
 
@@ -265,7 +244,7 @@ struct AddMediaView: View {
             }
             .task {
                 do {
-                    tmdbToken = try TMDBCredentialStore.load() ?? ""
+                    googleBooksAPIKey = try GoogleBooksCredentialStore.load() ?? ""
                 } catch {
                     showError(error.localizedDescription)
                 }
@@ -287,7 +266,11 @@ struct AddMediaView: View {
         isLookingUp = true
         defer { isLookingUp = false }
         do {
-            let result = try await BookLookupService().search(lookupQuery)
+            let apiKey = googleBooksAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !apiKey.isEmpty {
+                try GoogleBooksCredentialStore.save(apiKey)
+            }
+            let result = try await BookLookupService(apiKey: apiKey).search(lookupQuery)
             title = result.title
             author = result.author
             isbn = result.isbn
@@ -307,7 +290,7 @@ struct AddMediaView: View {
                 }
             } else if result.resultCount > 1 {
                 bookLookupStatus = AppLocalization.format(
-                    "Google Books returned %lld results. Review the selected details before saving.",
+                    "Book catalogs returned %lld results or conflicting matches. Review the selected details before saving.",
                     Int64(result.resultCount)
                 )
             } else if BookLookupService.normalizedISBN(lookupQuery) != nil {
@@ -317,6 +300,25 @@ struct AddMediaView: View {
             } else {
                 bookLookupStatus = AppLocalization.string("Book details found. Review and edit before saving.")
             }
+            if !result.providerWarnings.isEmpty {
+                bookLookupStatus += "\n" + AppLocalization.format(
+                    "Some book sources failed: %@ Results from other sources are shown.",
+                    result.providerWarnings.joined(separator: " ")
+                )
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func forgetGoogleBooksAPIKey() {
+        do {
+            try GoogleBooksCredentialStore.delete()
+            googleBooksAPIKey = ""
+            bookLookupStatus = AppLocalization.string("Saved Google Books API key removed from this device.")
         } catch {
             showError(error.localizedDescription)
         }
@@ -342,21 +344,6 @@ struct AddMediaView: View {
     }
 
     @MainActor
-    private func searchDVDByTitle() async {
-        isLookingUpDVD = true
-        defer { isLookingUpDVD = false }
-        do {
-            let service = try makeDVDLookupService()
-            dvdMatches = try await service.searchMovies(query: dvdLookupQuery)
-            dvdLookupStatus = AppLocalization.string(
-                "Choose a match to fill the DVD details, then review and edit before saving."
-            )
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    @MainActor
     private func searchDVDByBarcode(_ scannedBarcode: String? = nil) async {
         let capturedBarcode = scannedBarcode ?? barcode
         let normalizedBarcode: String
@@ -364,7 +351,6 @@ struct AddMediaView: View {
             normalizedBarcode = try DVDLookupService.normalizeBarcode(capturedBarcode)
             barcode = normalizedBarcode
         } catch {
-            dvdMatches = []
             dvdLookupStatus = AppLocalization.format(
                 "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
                 error.localizedDescription
@@ -373,18 +359,18 @@ struct AddMediaView: View {
         }
 
         isLookingUpDVD = true
-        dvdMatches = []
         dvdLookupStatus = AppLocalization.string("Looking up UPC/EAN in the product catalog...")
         defer { isLookingUpDVD = false }
 
         do {
             let product = try await DVDLookupService().searchByBarcode(normalizedBarcode)
             title = product.title
-            dvdLookupQuery = product.title
             var coverWarning: String?
             if let imageURL = product.artworkURL {
                 do {
                     dvdBarcodeCoverReference = try await CoverImageStore.download(from: imageURL)
+                } catch is CancellationError {
+                    return
                 } catch {
                     coverWarning = error.localizedDescription
                 }
@@ -396,46 +382,24 @@ struct AddMediaView: View {
                         "This UPC/EAN is already in your library or wishlist. Review the details before saving another copy."
                     )
                     appendCoverWarning(coverWarning)
-                } else {
-                    director = ""
-                    year = ""
-                    runtimeMinutes = ""
-                    genre = ""
-                    notes = ""
-                    isWatched = false
+                } else if coverWarning == nil {
                     saveMedia()
+                } else {
+                    dvdLookupStatus = AppLocalization.string(
+                        "Product found. Review the DVD details before saving."
+                    )
+                    appendCoverWarning(coverWarning)
                 }
                 return
             }
 
-            let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !token.isEmpty else {
-                dvdLookupStatus = AppLocalization.string(
-                    "The barcode result was not one exact product match. Review the details or search TMDB before saving."
-                )
-                appendCoverWarning(coverWarning)
-                return
-            }
-
-            do {
-                try TMDBCredentialStore.save(token)
-                let service = DVDLookupService(accessToken: token)
-                dvdMatches = try await service.searchMovies(query: product.title)
-                dvdLookupStatus = AppLocalization.string(
-                    "The barcode result was not one exact product match. Review the details or choose a movie match below."
-                )
-                appendCoverWarning(coverWarning)
-            } catch {
-                dvdMatches = []
-                dvdLookupStatus = AppLocalization.format(
-                    "Barcode product “%@” was found, but movie metadata lookup failed: %@. The product title and barcode are ready to edit or save.",
-                    product.title,
-                    error.localizedDescription
-                )
-                appendCoverWarning(coverWarning)
-            }
+            dvdLookupStatus = AppLocalization.string(
+                "The barcode result was not one exact product match. Review the details before saving."
+            )
+            appendCoverWarning(coverWarning)
+        } catch is CancellationError {
+            return
         } catch {
-            dvdMatches = []
             dvdLookupStatus = AppLocalization.format(
                 "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
                 error.localizedDescription
@@ -454,123 +418,12 @@ struct AddMediaView: View {
         }
     }
 
-    @MainActor
-    private func selectDVDMatch(_ match: DVDSearchResult) async {
-        isLookingUpDVD = true
-        defer { isLookingUpDVD = false }
-        do {
-            let service = try makeDVDLookupService()
-            let metadata = try await service.details(
-                for: match,
-                fallbackArtworkURL: dvdBarcodeCoverReference
-            )
-            title = metadata.title
-            director = metadata.director
-            year = metadata.year.map(String.init) ?? ""
-            runtimeMinutes = metadata.runtimeMinutes.map(String.init) ?? ""
-            genre = metadata.genre
-            notes = metadata.synopsis
-            var coverWarning: String?
-            if let artworkReference = metadata.artworkURL {
-                if CoverImageStore.isStoredReference(artworkReference) {
-                    dvdBarcodeCoverReference = artworkReference
-                } else {
-                    do {
-                        dvdBarcodeCoverReference = try await CoverImageStore.download(from: artworkReference)
-                    } catch {
-                        coverWarning = error.localizedDescription
-                    }
-                }
-            }
-            dvdLookupQuery = metadata.title
-            dvdMatches = []
-            dvdLookupStatus = AppLocalization.string("TMDB details filled in. Review and edit before saving.")
-            appendCoverWarning(coverWarning)
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    private func makeDVDLookupService() throws -> DVDLookupService {
-        let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { throw DVDLookupError.missingToken }
-        try TMDBCredentialStore.save(token)
-        return DVDLookupService(accessToken: token)
-    }
-
-    private func forgetTMDBToken() {
-        do {
-            try TMDBCredentialStore.delete()
-            tmdbToken = ""
-            dvdLookupStatus = AppLocalization.string("Saved TMDB token removed from this device.")
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
     private func appendCoverWarning(_ warning: String?) {
         guard let warning else { return }
         dvdLookupStatus += "\n" + AppLocalization.format(
             "The DVD cover could not be downloaded: %@. The current cover was kept.",
             warning
         )
-    }
-
-    private struct DVDMatchRow: View {
-        let match: DVDSearchResult
-        let action: () -> Void
-
-        var body: some View {
-            Button(action: action) {
-                HStack(spacing: 12) {
-                    if let path = match.posterPath,
-                       let posterURL = URL(string: "https://image.tmdb.org/t/p/w200\(path)") {
-                        AsyncImage(url: posterURL) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            posterPlaceholder
-                        }
-                        .frame(width: 42, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                    } else {
-                        posterPlaceholder
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(match.title)
-                            .font(.subheadline.weight(.semibold))
-                            .multilineTextAlignment(.leading)
-                        if let year = match.year {
-                            Text(String(year))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        if let overview = match.overview, !overview.isEmpty {
-                            Text(overview)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.down.circle")
-                        .foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-
-        private var posterPlaceholder: some View {
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color.secondary.opacity(0.12))
-                .frame(width: 42, height: 60)
-                .overlay {
-                    Image(systemName: "film")
-                        .foregroundStyle(.secondary)
-                }
-        }
     }
 
     private func saveMedia() {
