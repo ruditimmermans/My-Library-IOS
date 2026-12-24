@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct DVDSearchResult: Decodable, Identifiable {
     let id: Int
@@ -33,6 +34,156 @@ struct DVDMetadata {
     let runtimeMinutes: Int?
     let genre: String
     let artworkURL: String?
+}
+
+enum CoverImageError: LocalizedError {
+    case invalidURL
+    case invalidResponse
+    case providerStatus(Int)
+    case tooLarge
+    case unsupportedImage
+    case invalidImage
+    case storageFailure
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            AppLocalization.string("The DVD cover URL is invalid or insecure.")
+        case .invalidResponse:
+            AppLocalization.string("The DVD cover service returned an invalid response.")
+        case let .providerStatus(status):
+            AppLocalization.format("The DVD cover service returned HTTP %lld.", Int64(status))
+        case .tooLarge:
+            AppLocalization.string("The DVD cover image is too large to save.")
+        case .unsupportedImage:
+            AppLocalization.string("The DVD cover service did not return a supported image.")
+        case .invalidImage:
+            AppLocalization.string("The downloaded DVD cover is not a valid image.")
+        case .storageFailure:
+            AppLocalization.string("The DVD cover could not be saved on this device.")
+        }
+    }
+}
+
+enum CoverImageStore {
+    private static let referencePrefix = "local-cover:"
+    private static let maximumImageBytes = 10 * 1024 * 1024
+    private static let supportedExtensions = ["jpg", "png", "gif", "webp", "heic", "heif", "tiff"]
+
+    static func download(from rawURL: String) async throws -> String {
+        guard let url = secureRemoteURL(from: rawURL) else {
+            throw CoverImageError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 20
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              secureRemoteURL(from: httpResponse.url?.absoluteString ?? "") != nil else {
+            throw CoverImageError.invalidResponse
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw CoverImageError.providerStatus(httpResponse.statusCode)
+        }
+        if httpResponse.expectedContentLength > Int64(maximumImageBytes) {
+            throw CoverImageError.tooLarge
+        }
+
+        guard let mimeType = httpResponse.mimeType?.lowercased(),
+              let fileExtension = supportedExtension(for: mimeType) else {
+            throw CoverImageError.unsupportedImage
+        }
+        var data = Data()
+        if httpResponse.expectedContentLength > 0 {
+            data.reserveCapacity(Int(httpResponse.expectedContentLength))
+        }
+        for try await byte in bytes {
+            guard data.count < maximumImageBytes else {
+                throw CoverImageError.tooLarge
+            }
+            data.append(byte)
+        }
+        guard UIImage(data: data) != nil else {
+            throw CoverImageError.invalidImage
+        }
+        guard let applicationSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask
+        ).first else {
+            throw CoverImageError.storageFailure
+        }
+
+        let directory = applicationSupport.appendingPathComponent("CoverImages", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let fileName = "\(UUID().uuidString).\(fileExtension)"
+            try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+            return referencePrefix + fileName
+        } catch {
+            throw CoverImageError.storageFailure
+        }
+    }
+
+    static func image(for reference: String) -> UIImage? {
+        guard reference.hasPrefix(referencePrefix) else { return nil }
+        let fileName = String(reference.dropFirst(referencePrefix.count))
+        guard isSafeFileName(fileName),
+              let applicationSupport = FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+              ).first else {
+            return nil
+        }
+        return UIImage(contentsOfFile: applicationSupport
+            .appendingPathComponent("CoverImages", isDirectory: true)
+            .appendingPathComponent(fileName)
+            .path)
+    }
+
+    static func remoteURL(from reference: String) -> URL? {
+        guard !reference.hasPrefix(referencePrefix) else { return nil }
+        return secureRemoteURL(from: reference)
+    }
+
+    static func isStoredReference(_ reference: String) -> Bool {
+        guard reference.hasPrefix(referencePrefix) else { return false }
+        return isSafeFileName(String(reference.dropFirst(referencePrefix.count)))
+    }
+
+    private static func secureRemoteURL(from value: String) -> URL? {
+        guard let components = URLComponents(string: value),
+              components.scheme?.lowercased() == "https",
+              components.host?.isEmpty == false,
+              components.user == nil,
+              components.password == nil else {
+            return nil
+        }
+        return components.url
+    }
+
+    private static func isSafeFileName(_ fileName: String) -> Bool {
+        guard !fileName.isEmpty,
+              !fileName.contains("/"),
+              !fileName.contains("\\") else {
+            return false
+        }
+        let fileExtension = URL(fileURLWithPath: fileName).pathExtension.lowercased()
+        return supportedExtensions.contains(fileExtension)
+    }
+
+    private static func supportedExtension(for mimeType: String) -> String? {
+        switch mimeType {
+        case "image/jpeg": "jpg"
+        case "image/png": "png"
+        case "image/gif": "gif"
+        case "image/webp": "webp"
+        case "image/heic": "heic"
+        case "image/heif": "heif"
+        case "image/tiff": "tiff"
+        default: nil
+        }
+    }
 }
 
 enum DVDLookupError: LocalizedError {

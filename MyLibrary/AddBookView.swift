@@ -11,7 +11,7 @@ struct AddMediaView: View {
     @State private var dvdLookupQuery = ""
     @State private var tmdbToken = ""
     @State private var dvdMatches: [DVDSearchResult] = []
-    @State private var dvdBarcodeArtworkURL: String?
+    @State private var dvdBarcodeCoverReference: String?
     @State private var dvdLookupStatus = ""
     @State private var title = ""
     @State private var author = ""
@@ -153,6 +153,13 @@ struct AddMediaView: View {
                     TextField("Cover image URL", text: $coverURL)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
+                    if mediaType == .dvd && (!coverURL.isEmpty || dvdBarcodeCoverReference != nil) {
+                        CoverArtworkView(
+                            coverReference: dvdBarcodeCoverReference ?? coverURL,
+                            width: 84,
+                            height: 116
+                        )
+                    }
                     TextField("Notes", text: $notes, axis: .vertical)
                         .lineLimit(2...5)
                 }
@@ -220,6 +227,9 @@ struct AddMediaView: View {
                     showError(error.localizedDescription)
                 }
             }
+            .onChange(of: coverURL) {
+                dvdBarcodeCoverReference = nil
+            }
         }
     }
 
@@ -258,7 +268,6 @@ struct AddMediaView: View {
         do {
             let service = try makeDVDLookupService()
             dvdMatches = try await service.searchMovies(query: dvdLookupQuery)
-            dvdBarcodeArtworkURL = nil
             dvdLookupStatus = AppLocalization.string(
                 "Choose a match to fill the DVD details, then review and edit before saving."
             )
@@ -276,7 +285,6 @@ struct AddMediaView: View {
             barcode = normalizedBarcode
         } catch {
             dvdMatches = []
-            dvdBarcodeArtworkURL = nil
             dvdLookupStatus = AppLocalization.format(
                 "Barcode lookup failed: %@. The scanned code is kept; enter the DVD details manually and save.",
                 error.localizedDescription
@@ -286,7 +294,6 @@ struct AddMediaView: View {
 
         isLookingUpDVD = true
         dvdMatches = []
-        dvdBarcodeArtworkURL = nil
         dvdLookupStatus = AppLocalization.string("Looking up UPC/EAN in the product catalog...")
         defer { isLookingUpDVD = false }
 
@@ -294,9 +301,13 @@ struct AddMediaView: View {
             let product = try await DVDLookupService().searchByBarcode(normalizedBarcode)
             title = product.title
             dvdLookupQuery = product.title
-            dvdBarcodeArtworkURL = product.artworkURL
+            var coverWarning: String?
             if let imageURL = product.artworkURL {
-                coverURL = imageURL
+                do {
+                    dvdBarcodeCoverReference = try await CoverImageStore.download(from: imageURL)
+                } catch {
+                    coverWarning = error.localizedDescription
+                }
             }
 
             let token = tmdbToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -304,6 +315,7 @@ struct AddMediaView: View {
                 dvdLookupStatus = AppLocalization.string(
                     "Product found. Add your TMDB token to search movie details, or enter details manually and save the DVD."
                 )
+                appendCoverWarning(coverWarning)
                 return
             }
 
@@ -315,6 +327,7 @@ struct AddMediaView: View {
                     "Barcode matched “%@”. Choose the corresponding movie below.",
                     product.title
                 )
+                appendCoverWarning(coverWarning)
             } catch {
                 dvdMatches = []
                 dvdLookupStatus = AppLocalization.format(
@@ -322,6 +335,7 @@ struct AddMediaView: View {
                     product.title,
                     error.localizedDescription
                 )
+                appendCoverWarning(coverWarning)
             }
         } catch {
             dvdMatches = []
@@ -340,7 +354,7 @@ struct AddMediaView: View {
             let service = try makeDVDLookupService()
             let metadata = try await service.details(
                 for: match,
-                fallbackArtworkURL: dvdBarcodeArtworkURL
+                fallbackArtworkURL: dvdBarcodeCoverReference
             )
             title = metadata.title
             director = metadata.director
@@ -348,10 +362,22 @@ struct AddMediaView: View {
             runtimeMinutes = metadata.runtimeMinutes.map(String.init) ?? ""
             genre = metadata.genre
             notes = metadata.synopsis
-            coverURL = metadata.artworkURL ?? ""
+            var coverWarning: String?
+            if let artworkReference = metadata.artworkURL {
+                if CoverImageStore.isStoredReference(artworkReference) {
+                    dvdBarcodeCoverReference = artworkReference
+                } else {
+                    do {
+                        dvdBarcodeCoverReference = try await CoverImageStore.download(from: artworkReference)
+                    } catch {
+                        coverWarning = error.localizedDescription
+                    }
+                }
+            }
             dvdLookupQuery = metadata.title
             dvdMatches = []
             dvdLookupStatus = AppLocalization.string("TMDB details filled in. Review and edit before saving.")
+            appendCoverWarning(coverWarning)
         } catch {
             showError(error.localizedDescription)
         }
@@ -372,6 +398,14 @@ struct AddMediaView: View {
         } catch {
             showError(error.localizedDescription)
         }
+    }
+
+    private func appendCoverWarning(_ warning: String?) {
+        guard let warning else { return }
+        dvdLookupStatus += "\n" + AppLocalization.format(
+            "The DVD cover could not be downloaded: %@. The current cover was kept.",
+            warning
+        )
     }
 
     private struct DVDMatchRow: View {
@@ -445,7 +479,8 @@ struct AddMediaView: View {
             runtimeMinutes: mediaType == .dvd ? Int(runtimeMinutes) : nil,
             genre: genre.trimmingCharacters(in: .whitespacesAndNewlines),
             notes: notes,
-            coverURL: coverURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            coverURL: (mediaType == .dvd ? dvdBarcodeCoverReference : nil)
+                ?? coverURL.trimmingCharacters(in: .whitespacesAndNewlines),
             publishedYear: Int(year),
             isRead: mediaType == .book && !isWishlisted && isRead,
             isWatched: mediaType == .dvd && !isWishlisted ? isWatched : nil,
