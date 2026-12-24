@@ -149,9 +149,9 @@ struct DVDLookupService {
         }
 
         let movie: TMDBMovieDetails = try await tmdbRequest(requestURL)
-        let directors = movie.credits?.crew
+        let directors = (movie.credits?.crew ?? [])
             .filter { $0.job.localizedCaseInsensitiveCompare("Director") == .orderedSame }
-            .map(\.name) ?? []
+            .map(\.name)
         let artworkURL: String?
         if let posterPath = movie.posterPath {
             artworkURL = Self.posterURL(for: posterPath)
@@ -183,6 +183,10 @@ struct DVDLookupService {
         return Array((response.results ?? []).prefix(8))
     }
 
+    private var tmdbLanguageCode: String {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("nl") == true ? "nl-NL" : "en-US"
+    }
+
     private func tmdbRequest<Response: Decodable>(_ url: URL) async throws -> Response {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
@@ -192,9 +196,6 @@ struct DVDLookupService {
             throw DVDLookupError.providerStatus(-1)
         }
 
-        private var tmdbLanguageCode: String {
-            Bundle.main.preferredLocalizations.first?.hasPrefix("nl") == true ? "nl-NL" : "en-US"
-        }
         if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
             throw DVDLookupError.invalidToken
         }
