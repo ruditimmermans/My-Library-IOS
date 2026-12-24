@@ -26,10 +26,10 @@
 "Text is recognized on device. The selected title is sent to UPCMDB for search." = "Tekst wordt op het apparaat herkend. De geselecteerde titel wordt naar UPCMDB verzonden om te zoeken.";
 "Title to search" = "Te zoeken titel";
 "Search UPCMDB" = "UPCMDB doorzoeken";
-"Search Amazon" = "Amazon doorzoeken";
-"This sends the title to Amazon. Return to this app to save manually or use UPCMDB." = "Hiermee wordt de titel naar Amazon verzonden. Keer terug naar deze app om handmatig op te slaan of UPCMDB te gebruiken.";
-"Enter a title before opening Amazon search." = "Voer een titel in voordat je Amazon opent.";
-"Amazon search could not be opened. Try again or enter the DVD details manually." = "Amazon zoeken kon niet worden geopend. Probeer opnieuw of voer de dvd-gegevens handmatig in.";
+"Search Prime Video" = "Prime Video doorzoeken";
+"This sends the title to Prime Video. Return to this app to save manually or use UPCMDB." = "Hiermee wordt de titel naar Prime Video verzonden. Keer terug naar deze app om handmatig op te slaan of UPCMDB te gebruiken.";
+"Enter a title before opening Prime Video search." = "Voer een titel in voordat je Prime Video doorzoekt.";
+"Prime Video search could not be opened. Try again or enter the DVD details manually." = "Zoeken in Prime Video kon niet worden geopend. Probeer opnieuw of voer de dvd-gegevens handmatig in.";
 "Use title for manual entry" = "Titel gebruiken voor handmatige invoer";
 "Review all DVD details, then save." = "Controleer alle dvd-gegevens en sla daarna op.";
 "Searching UPCMDB..." = "UPCMDB doorzoeken...";

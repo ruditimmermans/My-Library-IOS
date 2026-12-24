@@ -285,16 +285,28 @@ enum DVDLookupTests {
             }
         }
 
-        precondition(AmazonTitleSearch.url(title: " \n ", region: "NL") == nil)
-        let amazon = AmazonTitleSearch.url(title: " Amélie + A&B? ", region: "NL")!
-        precondition(amazon.scheme == "https" && amazon.host == "www.amazon.nl" && amazon.path == "/s")
-        let amazonComponents = URLComponents(url: amazon, resolvingAgainstBaseURL: false)!
-        precondition(amazonComponents.queryItems?.count == 1)
-        precondition(amazonComponents.queryItems?.first?.value == "Amélie + A&B?")
-        precondition(amazonComponents.percentEncodedQuery?.contains("%2B") == true)
-        precondition(AmazonTitleSearch.url(title: "Movie", region: "gb")?.host == "www.amazon.co.uk")
-        precondition(AmazonTitleSearch.url(title: "Movie", region: nil)?.host == "www.amazon.com")
-        precondition(AmazonTitleSearch.url(title: "Movie", region: "ZZ")?.host == "www.amazon.com")
+        precondition(PrimeVideoTitleSearch.url(title: "") == nil)
+        precondition(PrimeVideoTitleSearch.url(title: " \n ") == nil)
+        let primeVideo = PrimeVideoTitleSearch.url(title: " Amélie + A&B? ")!
+        precondition(primeVideo.scheme == "https" && primeVideo.host == "www.primevideo.com" && primeVideo.path == "/search")
+        let primeVideoComponents = URLComponents(url: primeVideo, resolvingAgainstBaseURL: false)!
+        precondition(primeVideoComponents.queryItems?.count == 1)
+        precondition(primeVideoComponents.queryItems?.first?.name == "phrase")
+        precondition(primeVideoComponents.queryItems?.first?.value == "Amélie + A&B?")
+        precondition(primeVideoComponents.percentEncodedQuery == "phrase=Am%C3%A9lie%20%2B%20A%26B%3F")
+
+        let translations = [
+            "en": ["Search Prime Video", "This sends the title to Prime Video. Return to this app to save manually or use UPCMDB.", "Enter a title before opening Prime Video search.", "Prime Video search could not be opened. Try again or enter the DVD details manually."],
+            "nl": ["Prime Video doorzoeken", "Hiermee wordt de titel naar Prime Video verzonden. Keer terug naar deze app om handmatig op te slaan of UPCMDB te gebruiken.", "Voer een titel in voordat je Prime Video doorzoekt.", "Zoeken in Prime Video kon niet worden geopend. Probeer opnieuw of voer de dvd-gegevens handmatig in."]
+        ]
+        let keys = translations["en"]!
+        for (language, values) in translations {
+            let path = URL(fileURLWithPath: "MyLibrary/\(language).lproj").path
+            let bundle = Bundle(path: path)!
+            for (key, value) in zip(keys, values) {
+                precondition(bundle.localizedString(forKey: key, value: "__missing__", table: nil) == value)
+            }
+        }
 
         let titleRequest = try UPCMDBService.titleRequest(title: " Blade & Runner ", key: sampleKey)
         precondition(titleRequest.url?.path == "/api/v1/search")
