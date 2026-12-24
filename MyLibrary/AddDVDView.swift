@@ -86,7 +86,7 @@ struct AddDVDView: View {
                         Task { await searchTitles() }
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Search Amazon in browser") {
+                    Button("Search Amazon") {
                         openAmazonSearch()
                     }
                     .disabled(titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
