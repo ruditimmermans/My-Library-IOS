@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - copilot/unsigned-ipa-build
+  workflow_dispatch:
 
 permissions:
   contents: read
