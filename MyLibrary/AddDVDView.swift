@@ -188,8 +188,14 @@ struct AddDVDView: View {
         defer { isLookingUpDVD = false }
 
         do {
-            let product = try await DVDLookupService().searchByBarcode(normalizedBarcode)
+            let product = try await lookupProduct(normalizedBarcode)
             title = product.title
+            if let foundYear = product.year { year = String(foundYear) }
+            if let foundFormat = product.format { dvdFormat = foundFormat }
+            if let edition = product.edition, !edition.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                notes = edition
+            }
             var coverWarning: String?
             switch try await CoverDownload.firstAvailable(from: product.artworkURLs, download: CoverImageStore.download) {
             case let .downloaded(reference):
@@ -198,6 +204,33 @@ struct AddDVDView: View {
                 coverWarning = AppLocalization.string("The product catalog did not provide a usable DVD cover.")
             case let .failed(message):
                 coverWarning = message
+            }
+
+            private func lookupProduct(_ barcode: String) async throws -> DVDBarcodeProduct {
+                var firstProduct: DVDBarcodeProduct?
+                var firstError: Error?
+                do {
+                    let product = try await DVDLookupService().searchByBarcode(barcode)
+                    if product.exactBarcodeMatch && product.resultCount == 1 { return product }
+                    firstProduct = product
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    firstError = error
+                }
+
+                guard let key = try UPCMDBKeychain.read(),
+                      UPCMDBService.validBarcode(barcode) != nil else {
+                    if let firstProduct { return firstProduct }
+                    throw firstError ?? DVDLookupError.barcodeNotFound
+                }
+                do {
+                    return try await UPCMDBService().lookup(barcode: barcode, key: key)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    throw error
+                }
             }
 
             if product.exactBarcodeMatch && product.resultCount == 1 {

@@ -13,7 +13,7 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 - View the app name, version, and GNU General Public License notice on the About screen.
 - Use the DVD-disc app icon.
 
-Barcode lookup uses UPCitemdb. Catalog coverage varies; imported, older, or uncommon releases may not be found. A successful lookup or usable cover is not guaranteed. Artwork that the app downloads is stored locally on the device.
+Barcode lookup uses [UPCitemdb](https://www.upcitemdb.com/) first and optionally [UPCMDB](https://upcmdb.com/) as a fallback for valid UPC-12 and EAN-13 physical movie releases. Create a UPCMDB account and enter its API key under **About → UPCMDB barcode lookup**; the masked key is stored in this device's Keychain, not in CSV exports, and can be removed there. UPCMDB currently advertises 500 free lookups per month; check its current plan and terms. A barcode is sent to UPCMDB only when a key is configured and the first provider has no exact single match. UPCMDB results must contain an exact barcode, movie type and supported disc format; missing artwork requires review rather than automatic saving. Catalog coverage varies; lookup failures, denied access, and quota limits leave manual entry available. Downloaded artwork is stored locally on the device.
 
 To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
 
