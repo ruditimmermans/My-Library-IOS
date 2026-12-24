@@ -591,6 +591,27 @@ struct DVDTitleResult {
     let edition: String?
 }
 
+enum AmazonTitleSearch {
+    static func url(title: String, region: String?) -> URL? {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        let hosts = [
+            "NL": "www.amazon.nl", "BE": "www.amazon.com.be", "DE": "www.amazon.de",
+            "GB": "www.amazon.co.uk", "US": "www.amazon.com", "FR": "www.amazon.fr",
+            "IT": "www.amazon.it", "ES": "www.amazon.es", "CA": "www.amazon.ca",
+            "AU": "www.amazon.com.au"
+        ]
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        guard let encoded = title.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = hosts[region?.uppercased() ?? ""] ?? "www.amazon.com"
+        components.path = "/s"
+        components.percentEncodedQuery = "k=\(encoded)"
+        return components.url
+    }
+}
+
 private struct UPCMDBSearchEnvelope: Decodable {
     let status: String
     let data: [UPCMDBRecord]

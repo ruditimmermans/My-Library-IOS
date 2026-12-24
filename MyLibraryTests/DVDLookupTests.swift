@@ -285,6 +285,17 @@ enum DVDLookupTests {
             }
         }
 
+        precondition(AmazonTitleSearch.url(title: " \n ", region: "NL") == nil)
+        let amazon = AmazonTitleSearch.url(title: " Amélie + A&B? ", region: "NL")!
+        precondition(amazon.scheme == "https" && amazon.host == "www.amazon.nl" && amazon.path == "/s")
+        let amazonComponents = URLComponents(url: amazon, resolvingAgainstBaseURL: false)!
+        precondition(amazonComponents.queryItems?.count == 1)
+        precondition(amazonComponents.queryItems?.first?.value == "Amélie + A&B?")
+        precondition(amazonComponents.percentEncodedQuery?.contains("%2B") == true)
+        precondition(AmazonTitleSearch.url(title: "Movie", region: "gb")?.host == "www.amazon.co.uk")
+        precondition(AmazonTitleSearch.url(title: "Movie", region: nil)?.host == "www.amazon.com")
+        precondition(AmazonTitleSearch.url(title: "Movie", region: "ZZ")?.host == "www.amazon.com")
+
         let titleRequest = try UPCMDBService.titleRequest(title: " Blade & Runner ", key: sampleKey)
         precondition(titleRequest.url?.path == "/api/v1/search")
         precondition(URLComponents(url: titleRequest.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "Blade & Runner")

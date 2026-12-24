@@ -6,6 +6,7 @@ import AVFoundation
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
 
     var startsWithScanner: Bool
 
@@ -85,6 +86,13 @@ struct AddDVDView: View {
                         Task { await searchTitles() }
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Search Amazon in browser") {
+                        openAmazonSearch()
+                    }
+                    .disabled(titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Text("This sends the title to Amazon. Return to this app to save manually or use UPCMDB.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Button("Use title for manual entry") {
                         title = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                         titleResults = []
@@ -253,6 +261,18 @@ struct AddDVDView: View {
         titleQuery = query
         titleResults = []
         titleSearchStatus = ""
+    }
+
+    private func openAmazonSearch() {
+        guard let url = AmazonTitleSearch.url(title: titleQuery, region: Locale.current.region?.identifier) else {
+            showError(AppLocalization.string("Enter a title before opening Amazon search."))
+            return
+        }
+        openURL(url) { accepted in
+            if !accepted {
+                showError(AppLocalization.string("Amazon search could not be opened. Try again or enter the DVD details manually."))
+            }
+        }
     }
 
     @MainActor
