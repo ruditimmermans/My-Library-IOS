@@ -9,6 +9,69 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         Coordinator(onCode: onCode, onError: onError)
     }
 
+    struct TitleScannerView: UIViewControllerRepresentable {
+        var onTitle: (String) -> Void
+        var onError: (String) -> Void
+
+        func makeCoordinator() -> Coordinator {
+            Coordinator(onTitle: onTitle, onError: onError)
+        }
+
+        func makeUIViewController(context: Context) -> DataScannerViewController {
+            let scanner = DataScannerViewController(
+                recognizedDataTypes: [.text()],
+                qualityLevel: .accurate,
+                recognizesMultipleItems: true,
+                isHighFrameRateTrackingEnabled: false,
+                isPinchToZoomEnabled: true,
+                isGuidanceEnabled: true,
+                isHighlightingEnabled: true
+            )
+            scanner.delegate = context.coordinator
+            do {
+                try scanner.startScanning()
+            } catch {
+                DispatchQueue.main.async {
+                    onError(AppLocalization.string("The camera could not start. Check camera access in Settings or enter the title manually."))
+                }
+            }
+            return scanner
+        }
+
+        func updateUIViewController(_ controller: DataScannerViewController, context: Context) {}
+
+        static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+            controller.stopScanning()
+        }
+
+        final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+            private let onTitle: (String) -> Void
+            private let onError: (String) -> Void
+            private var hasFinished = false
+
+            init(onTitle: @escaping (String) -> Void, onError: @escaping (String) -> Void) {
+                self.onTitle = onTitle
+                self.onError = onError
+            }
+
+            func dataScanner(_ dataScanner: DataScannerViewController, didTapOn item: RecognizedItem) {
+                guard !hasFinished, case let .text(text) = item else { return }
+                let title = text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !title.isEmpty else { return }
+                hasFinished = true
+                dataScanner.stopScanning()
+                onTitle(title)
+            }
+
+            func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+                guard !hasFinished else { return }
+                hasFinished = true
+                dataScanner.stopScanning()
+                onError(AppLocalization.string("The camera became unavailable. Check camera access in Settings or enter the title manually."))
+            }
+        }
+    }
+
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
             recognizedDataTypes: [
