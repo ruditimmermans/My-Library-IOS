@@ -129,6 +129,10 @@
 "This suggested cover is no longer available." = "Deze voorgestelde omslag is niet meer beschikbaar.";
 "Selected cover: check it matches your DVD. It will replace the URL above when saved." = "Geselecteerde omslag: controleer of deze bij je dvd past. Bij het opslaan wordt de bovenstaande URL vervangen.";
 "Choose cover from Photos" = "Omslag kiezen uit Foto's";
+"Take cover photo" = "Foto van omslag maken";
+"Camera access is denied. Allow it in Settings to take a cover photo." = "Cameratoegang is geweigerd. Sta toegang toe in Instellingen om een foto van de omslag te maken.";
+"The camera is unavailable. Choose a cover from Photos instead." = "De camera is niet beschikbaar. Kies in plaats daarvan een omslag uit Foto's.";
+"Could not use the cover photo: %@" = "De foto van de omslag kon niet worden gebruikt: %@";
 "Choose an image you have rights to use. Prime Video artwork is not imported automatically." = "Kies een afbeelding waarvoor je gebruiksrechten hebt. Afbeeldingen van Prime Video worden niet automatisch geïmporteerd.";
 "Loading selected image..." = "Geselecteerde afbeelding laden...";
 "Remove cover" = "Omslag verwijderen";

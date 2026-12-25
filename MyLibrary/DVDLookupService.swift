@@ -59,6 +59,10 @@ enum CoverImportError: LocalizedError {
 enum CoverImportPolicy {
     static let maximumImageBytes = 10 * 1024 * 1024
 
+    static func validateSize(_ data: Data) throws {
+        guard data.count <= maximumImageBytes else { throw CoverImportError.tooLarge }
+    }
+
     static func read(from url: URL) throws -> Data {
         let file = try FileHandle(forReadingFrom: url)
         defer { file.closeFile() }
@@ -183,17 +187,7 @@ enum CoverImageStore {
         static var transferRepresentation: some TransferRepresentation {
             FileRepresentation(importedContentType: .image) { received in
                 let data = try CoverImportPolicy.read(from: received.file)
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let identifier = CGImageSourceGetType(source),
-                      UIImage(data: data) != nil else {
-                    throw CoverImageError.invalidSelectedImage
-                }
-                guard let type = UTType(identifier as String),
-                      let mime = type.preferredMIMEType,
-                      let ext = CoverImageStore.supportedExtension(for: mime) else {
-                    throw CoverImageError.unsupportedSelectedImage
-                }
-                return DownloadedImage(data: data, fileExtension: ext)
+                return try CoverImageStore.selectedImage(from: data)
             }
         }
     }
@@ -201,6 +195,21 @@ enum CoverImageStore {
     private static let referencePrefix = "local-cover:"
     private static let maximumImageBytes = CoverImportPolicy.maximumImageBytes
     private static let supportedExtensions = ["jpg", "png", "gif", "webp", "heic", "heif", "tiff"]
+
+    static func selectedImage(from data: Data) throws -> DownloadedImage {
+        try CoverImportPolicy.validateSize(data)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let identifier = CGImageSourceGetType(source),
+              UIImage(data: data) != nil else {
+            throw CoverImageError.invalidSelectedImage
+        }
+        guard let type = UTType(identifier as String),
+              let mime = type.preferredMIMEType,
+              let ext = supportedExtension(for: mime) else {
+            throw CoverImageError.unsupportedSelectedImage
+        }
+        return DownloadedImage(data: data, fileExtension: ext)
+    }
 
     static func fetch(from rawURL: String) async throws -> DownloadedImage {
         guard let url = CoverURLPolicy.secureRemoteURL(from: rawURL) else {

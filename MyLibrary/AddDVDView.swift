@@ -2,6 +2,7 @@ import SwiftData
 import SwiftUI
 import UIKit
 import PhotosUI
+import AVFoundation
 
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
@@ -21,6 +22,8 @@ struct AddDVDView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var photoGeneration = UUID()
     @State private var isLoadingPhoto = false
+    @State private var showsCamera = false
+    @State private var cameraResult: Result<UIImage, CoverImageError>?
     @State private var coverPreviewIndex: Int?
     @State private var isLoadingCover = false
     @State private var coverStatus = ""
@@ -109,6 +112,15 @@ struct AddDVDView: View {
             photoGeneration = generation
             isLoadingPhoto = true
             Task { await loadPhoto(item, generation: generation) }
+        }
+        .fullScreenCover(isPresented: $showsCamera, onDismiss: applyCameraResult) {
+            CoverCameraScreen(
+                onCancel: { showsCamera = false },
+                onResult: { result in
+                    cameraResult = result
+                    showsCamera = false
+                }
+            )
         }
     }
 
@@ -232,6 +244,13 @@ struct AddDVDView: View {
                         .keyboardType(.URL)
                     PhotosPicker(selection: $photoItem, matching: .images) {
                         Label("Choose cover from Photos", systemImage: "photo")
+                    }
+                    .disabled(isLoadingPhoto || isLoadingCover || isLookingUpDVD || isSearchingTitles)
+                    Button {
+                        cameraResult = nil
+                        showsCamera = true
+                    } label: {
+                        Label("Take cover photo", systemImage: "camera")
                     }
                     .disabled(isLoadingPhoto || isLoadingCover || isLookingUpDVD || isSearchingTitles)
                     Text("Choose an image you have rights to use. Prime Video artwork is not imported automatically.")
@@ -550,6 +569,23 @@ struct AddDVDView: View {
         }
     }
 
+    private func applyCameraResult() {
+        guard let result = cameraResult else { return }
+        cameraResult = nil
+        do {
+            let image = try result.get()
+            guard let data = image.jpegData(compressionQuality: 0.9) else {
+                throw CoverImageError.invalidSelectedImage
+            }
+            let cover = try CoverImageStore.selectedImage(from: data)
+            photoGeneration = UUID()
+            selectedCover = cover
+            coverStatus = AppLocalization.string("Cover selected. Save to keep it.")
+        } catch {
+            showError(AppLocalization.format("Could not use the cover photo: %@", error.localizedDescription))
+        }
+    }
+
     @MainActor
     private func saveMedia() {
         do {
@@ -573,5 +609,91 @@ struct AddDVDView: View {
     private func showError(_ message: String) {
         errorMessage = message
         showsError = true
+    }
+}
+
+private struct CoverCameraScreen: View {
+    let onCancel: () -> Void
+    let onResult: (Result<UIImage, CoverImageError>) -> Void
+    @State private var readiness: ScannerReadiness?
+
+    var body: some View {
+        Group {
+            if readiness == .ready {
+                CoverCameraPicker(onCancel: onCancel, onResult: onResult)
+                    .ignoresSafeArea()
+            } else {
+                NavigationStack {
+                    Group {
+                        if let readiness {
+                            Text(AppLocalization.string(readiness == .denied
+                                 ? "Camera access is denied. Allow it in Settings to take a cover photo."
+                                 : "The camera is unavailable. Choose a cover from Photos instead."))
+                                .multilineTextAlignment(.center)
+                                .padding()
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .navigationTitle("Take cover photo")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", action: onCancel)
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            let result = await ScannerReadiness.check(
+                supported: UIImagePickerController.isSourceTypeAvailable(.camera),
+                requestAccess: { await AVCaptureDevice.requestAccess(for: .video) },
+                available: { UIImagePickerController.isSourceTypeAvailable(.camera) }
+            )
+            guard !Task.isCancelled else { return }
+            readiness = result
+        }
+    }
+}
+
+private struct CoverCameraPicker: UIViewControllerRepresentable {
+    let onCancel: () -> Void
+    let onResult: (Result<UIImage, CoverImageError>) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCancel: onCancel, onResult: onResult)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onCancel: () -> Void
+        let onResult: (Result<UIImage, CoverImageError>) -> Void
+
+        init(onCancel: @escaping () -> Void, onResult: @escaping (Result<UIImage, CoverImageError>) -> Void) {
+            self.onCancel = onCancel
+            self.onResult = onResult
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            guard let image = info[.originalImage] as? UIImage else {
+                onResult(.failure(.invalidSelectedImage))
+                return
+            }
+            onResult(.success(image))
+        }
     }
 }

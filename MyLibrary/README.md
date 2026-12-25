@@ -6,7 +6,7 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 
 - Add DVDs manually or scan/enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode.
 - Scan a DVD title on device or type it to search UPCMDB. Tap a possible match and review the details before saving; a title match does not establish an exact edition.
-- Barcode and title matches require review before saving. For an exact barcode match or selected title result, preview the provider's suggested images and choose the one matching your edition; provider artwork may still be incorrect. Alternatively, choose an image from Photos or enter an image URL. You can replace or remove a cover; Cancel leaves the record unchanged. Choose only images you have rights to use. Prime Video artwork is not imported automatically.
+- Barcode and title matches require review before saving. For an exact barcode match or selected title result, preview the provider's suggested images and choose the one matching your edition; provider artwork may still be incorrect. Alternatively, take a cover photo, choose an image from Photos, or enter an image URL. The camera offers a preview and retake; accepted photos stay in the draft until you save and are not added to Photos. You can replace or remove a cover; Cancel leaves the record unchanged. Choose only images you have rights to use. Prime Video artwork is not imported automatically.
 - Store the director, disc format, runtime, genre, release year, notes, and cover artwork.
 - Search and sort the collection, keep a wishlist, and mark DVDs as watched.
 - Tap a DVD's details, or touch and hold its row and choose **Edit DVD**, to edit it in the collection or wishlist. Changes are saved only when you tap Save.
