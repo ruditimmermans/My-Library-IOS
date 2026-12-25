@@ -3,6 +3,13 @@ import SwiftUI
 import UIKit
 
 struct ContentView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var automaticBackupTask: Task<Void, Never>?
+    @State private var automaticBackupStatus = ""
+    @State private var automaticBackupError = ""
+    @State private var showsAutomaticBackupError = false
+
     var body: some View {
         TabView {
             CatalogView(isWishlist: false)
@@ -20,12 +27,53 @@ struct ContentView: View {
                     Label("Insights", systemImage: "chart.bar.xaxis")
                 }
 
+            LocalBackupView(automaticStatus: $automaticBackupStatus)
+                .tabItem {
+                    Label("Backups", systemImage: "externaldrive")
+                }
+
             AboutView()
                 .tabItem {
                     Label("About", systemImage: "info.circle")
                 }
         }
         .tint(Color(red: 0.25, green: 0.43, blue: 0.37))
+        .task {
+            scheduleAutomaticBackup()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
+            scheduleAutomaticBackup()
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                scheduleAutomaticBackup()
+            } else {
+                automaticBackupTask?.cancel()
+            }
+        }
+        .alert("Automatic backup failed", isPresented: $showsAutomaticBackupError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(automaticBackupError)
+        }
+    }
+
+    private func scheduleAutomaticBackup() {
+        automaticBackupTask?.cancel()
+        guard scenePhase == .active else { return }
+        automaticBackupTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(2))
+                let url = try LocalBackup.create(container: modelContext.container, automatic: true)
+                automaticBackupStatus = AppLocalization.format("Automatic backup saved: %@", url.lastPathComponent)
+            } catch is CancellationError {
+                return
+            } catch {
+                automaticBackupError = error.localizedDescription
+                automaticBackupStatus = AppLocalization.format("Automatic backup failed: %@", error.localizedDescription)
+                showsAutomaticBackupError = true
+            }
+        }
     }
 }
 

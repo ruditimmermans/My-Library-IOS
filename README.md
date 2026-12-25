@@ -15,9 +15,12 @@ My Library is a free, ad-free iOS app for keeping a personal DVD collection and 
 - Search and sort the collection, mark DVDs as watched, and keep a wishlist.
 - Review collection, watched, wishlist, and genre statistics.
 - Import and export the collection as CSV.
+- Back up DVDs and local cover photos to this iPhone, and restore copies from a backup.
 - Read the app's About and GNU General Public License (GPL-3.0-or-later) information.
 - Optionally add a UPCMDB API key in About for physical-movie barcode lookup after UPCitemdb; the key is stored in the device Keychain and can be removed.
 - Use the DVD-disc app icon.
+
+Local backups are not protected against loss of the device or deletion of the app; copy them elsewhere. CSV export does not include locally stored cover images. See [Data and compatibility](MyLibrary/README.md#data-and-compatibility) for details.
 
 ## License
 

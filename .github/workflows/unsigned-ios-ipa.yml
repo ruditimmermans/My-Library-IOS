@@ -51,6 +51,14 @@ jobs:
             -o "$RUNNER_TEMP/dvd-edit-tests"
           "$RUNNER_TEMP/dvd-edit-tests"
 
+      - name: Test local backups
+        run: |
+          swiftc -parse-as-library -D CSV_TESTS -target "$(uname -m)-apple-macosx14.0" \
+            MyLibrary/MyLibraryApp.swift MyLibrary/LocalBackup.swift MyLibrary/Localization.swift \
+            MyLibraryTests/LocalBackupTests.swift \
+            -o "$RUNNER_TEMP/local-backup-tests"
+          "$RUNNER_TEMP/local-backup-tests"
+
       - name: Restore Xcode build data cache
         uses: actions/cache@v6
         with:
