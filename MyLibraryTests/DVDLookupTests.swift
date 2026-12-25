@@ -244,58 +244,9 @@ enum DVDLookupTests {
         } catch DVDLookupError.invalidResponse {
         }
 
-        let upcmdb = UPCMDBService(session: URLSession(configuration: config))
-        let upcmdbHost = "us-central1-upcmdb-cbae5.cloudfunctions.net"
+        let tmdb = TMDBService(session: URLSession(configuration: config))
+        let tmdbHost = "api.themoviedb.org"
         let sampleKey = "test-key-not-a-secret"
-        let body = """
-        {"upc":"012345678905","title":"Movie","year":1999,"format":"DVD","type":"movie","mediaType":"movie","special_features":"Special edition","imdbID":"tt0133093","images":["http://example.org/cover.jpg"]}
-        """
-        StubProtocol.responses[upcmdbHost] = (200, body)
-        let physical = try await upcmdb.lookup(barcode: "0012345678905", key: sampleKey)
-        precondition(physical.title == "Movie" && physical.year == 1999 && physical.format == "DVD")
-        precondition(physical.edition == "Special edition" && physical.artworkURLs == ["https://example.org/cover.jpg"])
-        precondition(physical.imdbID == "tt0133093")
-        precondition(StubProtocol.lastRequest?.value(forHTTPHeaderField: "x-api-key") == sampleKey)
-        precondition(StubProtocol.lastRequest?.url?.path == "/api/v1/lookup/ean/0012345678905")
-        precondition(StubProtocol.lastRequest?.url?.absoluteString.contains(sampleKey) == false)
-        let upcRequest = try UPCMDBService.request(barcode: "012345678905", key: sampleKey)
-        precondition(upcRequest.url?.path == "/api/v1/lookup/012345678905")
-        precondition(UPCMDBService.validBarcode("012345678906") == nil)
-        precondition(UPCMDBService.validBarcode("4006381333931") == "4006381333931")
-        precondition(UPCMDBService.validBarcode("12345678") == nil)
-        let wrapped = Data("{\"status\":\"success\",\"data\":\(body)}".utf8)
-        let wrappedProduct = try UPCMDBService.parse(data: wrapped, barcode: "012345678905")
-        precondition(wrappedProduct.title == "Movie")
-        let leadingZero = Data(body.replacingOccurrences(of: "012345678905", with: "12345678905").utf8)
-        let leadingProduct = try UPCMDBService.parse(data: leadingZero, barcode: "0012345678905")
-        precondition(leadingProduct.exactBarcodeMatch)
-        for invalid in [
-            body.replacingOccurrences(of: "012345678905", with: "4006381333931"),
-            body.replacingOccurrences(of: "\"DVD\"", with: "\"Digital\""),
-            body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\""),
-            body.replacingOccurrences(of: "\"title\":\"Movie\"", with: "\"ean\":\"4006381333931\",\"title\":\"Movie\""),
-            "[\(body),\(body)]"
-        ] {
-            do {
-                _ = try UPCMDBService.parse(data: Data(invalid.utf8), barcode: "012345678905")
-                preconditionFailure("UPCMDB accepted an unsafe result")
-            } catch UPCMDBError.notFound {
-            } catch UPCMDBError.invalidResponse {}
-        }
-        for status in [401, 403, 404, 429] {
-            StubProtocol.responses[upcmdbHost] = (status, sampleKey)
-            do {
-                _ = try await upcmdb.lookup(barcode: "012345678905", key: sampleKey)
-                preconditionFailure("UPCMDB failure was accepted")
-            } catch {
-                switch (status, error as? UPCMDBError) {
-                case (401, .some(.unauthorized)), (403, .some(.unauthorized)),
-                     (404, .some(.notFound)), (429, .some(.rateLimited)): break
-                default: preconditionFailure("Wrong UPCMDB error")
-                }
-                precondition(!error.localizedDescription.contains(sampleKey))
-            }
-        }
 
         precondition(PrimeVideoTitleSearch.url(title: "") == nil)
         precondition(PrimeVideoTitleSearch.url(title: " \n ") == nil)
@@ -308,8 +259,8 @@ enum DVDLookupTests {
         precondition(primeVideoComponents.percentEncodedQuery == "phrase=Am%C3%A9lie%20%2B%20A%26B%3F")
 
         let translations = [
-            "en": ["Search Prime Video", "This sends the title to Prime Video. Return to this app to save manually or use UPCMDB.", "Enter a title before opening Prime Video search.", "Prime Video search could not be opened. Try again or enter the DVD details manually."],
-            "nl": ["Prime Video doorzoeken", "Hiermee wordt de titel naar Prime Video verzonden. Keer terug naar deze app om handmatig op te slaan of UPCMDB te gebruiken.", "Voer een titel in voordat je Prime Video doorzoekt.", "Zoeken in Prime Video kon niet worden geopend. Probeer opnieuw of voer de dvd-gegevens handmatig in."]
+            "en": ["Search Prime Video", "This sends the title to Prime Video. Return to this app to save manually or use TMDB.", "Enter a title before opening Prime Video search.", "Prime Video search could not be opened. Try again or enter the DVD details manually."],
+            "nl": ["Prime Video doorzoeken", "Hiermee wordt de titel naar Prime Video verzonden. Keer terug naar deze app om handmatig op te slaan of TMDB te gebruiken.", "Voer een titel in voordat je Prime Video doorzoekt.", "Zoeken in Prime Video kon niet worden geopend. Probeer opnieuw of voer de dvd-gegevens handmatig in."]
         ]
         let keys = translations["en"]!
         for (language, values) in translations {
@@ -320,50 +271,53 @@ enum DVDLookupTests {
             }
         }
 
-        let titleRequest = try UPCMDBService.titleRequest(title: " Blade & Runner ", key: sampleKey)
-        precondition(titleRequest.url?.path == "/api/v1/search")
+        let titleRequest = try TMDBService.titleRequest(title: " Blade & Runner ", key: sampleKey)
+        precondition(titleRequest.url?.path == "/3/search/movie")
         precondition(URLComponents(url: titleRequest.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "Blade & Runner")
-        precondition(titleRequest.value(forHTTPHeaderField: "x-api-key") == sampleKey)
+        precondition(titleRequest.value(forHTTPHeaderField: "Authorization") == "Bearer \(sampleKey)")
         precondition(titleRequest.url?.absoluteString.contains(sampleKey) == false)
         do {
-            _ = try UPCMDBService.titleRequest(title: " \n ", key: sampleKey)
+            _ = try TMDBService.titleRequest(title: " \n ", key: sampleKey)
             preconditionFailure("An empty title must not be sent")
-        } catch UPCMDBError.invalidTitle {}
-        let second = body.replacingOccurrences(of: "Movie", with: "Other Movie")
-            .replacingOccurrences(of: "1999", with: "2001")
-            .replacingOccurrences(of: "cover.jpg", with: "other.jpg")
-        StubProtocol.responses[upcmdbHost] = (200, "[\(body),\(second)]")
-        let matches = try await upcmdb.search(title: "Movie", key: sampleKey)
-        precondition(matches.count == 2 && matches[0].title == "Movie" && matches[1].year == 2001)
-        precondition(matches[0].format == "DVD" && matches[0].edition == "Special edition")
-        precondition(CoverSuggestions(titleResult: matches[0]).urls == ["https://example.org/cover.jpg"])
-        precondition(CoverSuggestions(titleResult: matches[1]).urls == ["https://example.org/other.jpg"])
-        let wrappedMatches = try UPCMDBService.parseTitleResults(data: Data("{\"status\":\"success\",\"data\":[\(body)]}".utf8))
-        precondition(wrappedMatches.count == 1 && wrappedMatches[0].title == "Movie")
-        let nonMovie = body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\"")
-        let filtered = try UPCMDBService.parseTitleResults(data: Data("[\(nonMovie)]".utf8))
-        precondition(filtered.isEmpty)
-        StubProtocol.responses[upcmdbHost] = (200, "[]")
-        let emptyMatches = try await upcmdb.search(title: "missing", key: sampleKey)
+        } catch TMDBError.invalidTitle {}
+        StubProtocol.responses[tmdbHost] = (200, """
+        {"results":[{"title":"Movie","release_date":"1999-03-31","poster_path":"/cover.jpg"},{"title":"Other Movie","release_date":"2001-01-01","poster_path":null},{"title":"Unsafe","poster_path":"//evil.example/x"}]}
+        """)
+        let matches = try await tmdb.search(title: "Movie", key: sampleKey)
+        precondition(matches.count == 3 && matches[0].title == "Movie" && matches[1].year == 2001)
+        precondition(matches[0].format == nil && matches[0].edition == nil)
+        precondition(matches[0].artworkURLs == ["https://image.tmdb.org/t/p/w500/cover.jpg"])
+        precondition(matches[1].artworkURLs.isEmpty && matches[2].artworkURLs.isEmpty)
+        precondition(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer \(sampleKey)")
+        StubProtocol.responses[tmdbHost] = (200, "{\"results\":[]}")
+        let emptyMatches = try await tmdb.search(title: "missing", key: sampleKey)
         precondition(emptyMatches.isEmpty)
-        StubProtocol.responses[upcmdbHost] = (404, "")
+        StubProtocol.responses[tmdbHost] = (404, "")
         do {
-            _ = try await upcmdb.search(title: "missing", key: sampleKey)
+            _ = try await tmdb.search(title: "missing", key: sampleKey)
             preconditionFailure("An undocumented 404 must not be reported as an empty search")
-        } catch UPCMDBError.providerStatus(404) {}
-        StubProtocol.responses[upcmdbHost] = (200, "{\"status\":\"error\"}")
+        } catch TMDBError.providerStatus(404) {}
+        StubProtocol.responses[tmdbHost] = (200, "{\"status\":\"error\"}")
         do {
-            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
+            _ = try await tmdb.search(title: "Movie", key: sampleKey)
             preconditionFailure("Malformed search response must be reported")
-        } catch UPCMDBError.invalidResponse {}
-        StubProtocol.responses[upcmdbHost] = (429, sampleKey)
+        } catch TMDBError.invalidResponse {}
+        for status in [401, 403, 429] {
+            StubProtocol.responses[tmdbHost] = (status, sampleKey)
+            do {
+                _ = try await tmdb.search(title: "Movie", key: sampleKey)
+                preconditionFailure("Provider error must be reported")
+            } catch {
+                switch (status, error as? TMDBError) {
+                case (401, .some(.unauthorized)), (403, .some(.unauthorized)), (429, .some(.rateLimited)): break
+                default: preconditionFailure("Wrong TMDB error")
+                }
+                precondition(!error.localizedDescription.contains(sampleKey))
+            }
+        }
+        StubProtocol.responses.removeValue(forKey: tmdbHost)
         do {
-            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
-            preconditionFailure("Search quota must be reported")
-        } catch UPCMDBError.rateLimited {}
-        StubProtocol.responses.removeValue(forKey: upcmdbHost)
-        do {
-            _ = try await upcmdb.search(title: "Movie", key: sampleKey)
+            _ = try await tmdb.search(title: "Movie", key: sampleKey)
             preconditionFailure("Network failure must be reported")
         } catch is URLError {}
         print("DVD barcode lookup tests passed")

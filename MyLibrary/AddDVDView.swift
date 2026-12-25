@@ -43,6 +43,9 @@ struct AddDVDView: View {
     @State private var activeScanner: ScannerKind?
     @State private var titleQuery = ""
     @State private var titleResults: [DVDTitleResult] = []
+    @State private var tmdbPoster: UIImage?
+    @State private var tmdbPosterGeneration = UUID()
+    @State private var isLoadingTMDBPoster = false
     @State private var titleSearchStatus = ""
     @State private var isSearchingTitles = false
     @State private var errorMessage = ""
@@ -161,14 +164,14 @@ struct AddDVDView: View {
                         Label("Scan DVD title", systemImage: "text.viewfinder")
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD)
-                    Text("Text is recognized on device. The selected title is sent to UPCMDB for search.")
+                    Text("Text is recognized on device. The selected title is sent to TMDB for search.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     TextField("Title to search", text: Binding(
                         get: { titleQuery },
                         set: { updateTitleQuery($0) }
                     ))
-                    Button("Search UPCMDB") {
+                    Button("Search TMDB") {
                         Task { await searchTitles() }
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -176,18 +179,21 @@ struct AddDVDView: View {
                         openPrimeVideoSearch()
                     }
                     .disabled(titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Text("This sends the title to Prime Video. Return to this app to save manually or use UPCMDB.")
+                    Text("This sends the title to Prime Video. Return to this app to save manually or use TMDB.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Use title for manual entry") {
                         clearCoverSuggestions()
                         title = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                         titleResults = []
+                        tmdbPosterGeneration = UUID()
+                        tmdbPoster = nil
+                        isLoadingTMDBPoster = false
                         titleSearchStatus = AppLocalization.string("Review all DVD details, then save.")
                     }
                     .disabled(isSearchingTitles || isLookingUpDVD || titleQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if isSearchingTitles {
-                        ProgressView("Searching UPCMDB...")
+                        ProgressView("Searching TMDB...")
                     }
                     if !titleSearchStatus.isEmpty {
                         Text(titleSearchStatus)
@@ -195,13 +201,16 @@ struct AddDVDView: View {
                             .foregroundStyle(.secondary)
                     }
                     if !titleResults.isEmpty {
-                        Text("Choose a possible match, then review all details before saving. Existing barcode and cover are kept; verify they belong to this edition.")
+                        Text("TMDB results and posters are temporary and are not saved to your library. Movie posters may differ from DVD covers; TMDB does not identify a disc edition.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("Tap a title to preview its poster.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         ForEach(titleResults.indices, id: \.self) { index in
                             let result = titleResults[index]
                             Button {
-                                selectTitleResult(result)
+                                Task { await previewTMDBPoster(result) }
                             } label: {
                                 VStack(alignment: .leading) {
                                     Text(result.title)
@@ -209,6 +218,15 @@ struct AddDVDView: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
+                            }
+                            if isLoadingTMDBPoster {
+                                ProgressView("Loading poster...")
+                            }
+                            if let image = tmdbPoster {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 126, height: 174)
                             }
                         }
                     }
@@ -346,6 +364,9 @@ struct AddDVDView: View {
         titleQuery = query
         titleResults = []
         titleSearchStatus = ""
+        tmdbPosterGeneration = UUID()
+        tmdbPoster = nil
+        isLoadingTMDBPoster = false
     }
 
     private func openPrimeVideoSearch() {
@@ -365,15 +386,18 @@ struct AddDVDView: View {
         let query = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty, !isSearchingTitles else { return }
         titleResults = []
+        tmdbPosterGeneration = UUID()
+        tmdbPoster = nil
+        isLoadingTMDBPoster = false
         isSearchingTitles = true
         titleSearchStatus = ""
         defer { isSearchingTitles = false }
         do {
-            guard let key = try UPCMDBKeychain.read() else {
-                titleSearchStatus = AppLocalization.string("Add a UPCMDB API key in About to search titles, or enter DVD details manually.")
+            guard let key = try TMDBKeychain.read() else {
+                titleSearchStatus = AppLocalization.string("Add a TMDB API read access token in About to search titles, or enter DVD details manually.")
                 return
             }
-            let results = try await UPCMDBService().search(title: query, key: key)
+            let results = try await TMDBService().search(title: query, key: key)
             guard titleQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
             titleResults = results
             if results.isEmpty {
@@ -384,7 +408,7 @@ struct AddDVDView: View {
         } catch {
             guard titleQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
             let message = error is URLError
-                ? AppLocalization.string("The network is unavailable or UPCMDB could not be reached.")
+                ? AppLocalization.string("The network is unavailable or TMDB could not be reached.")
                 : error.localizedDescription
             titleSearchStatus = AppLocalization.format("Title search failed: %@ You can retry or enter DVD details manually.", message)
         }
@@ -397,22 +421,28 @@ struct AddDVDView: View {
         return details.isEmpty ? AppLocalization.string("Edition details unavailable") : details.joined(separator: " · ")
     }
 
-    private func selectTitleResult(_ result: DVDTitleResult) {
-        title = result.title
-        if let resultYear = result.year { year = String(resultYear) }
-        if let format = result.format?.lowercased().trimmingCharacters(in: .whitespacesAndNewlines),
-           let mapped = ["dvd": "DVD", "blu-ray": "Blu-ray", "4k uhd": "4K UHD", "4k": "4K UHD", "uhd": "4K UHD"][format] {
-            dvdFormat = mapped
+    @MainActor
+    private func previewTMDBPoster(_ result: DVDTitleResult) async {
+        let generation = UUID()
+        tmdbPosterGeneration = generation
+        tmdbPoster = nil
+        guard let url = result.artworkURLs.first else {
+            isLoadingTMDBPoster = false
+            titleSearchStatus = AppLocalization.string("No poster is available for this movie.")
+            return
         }
-        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let edition = result.edition {
-            notes = edition
+        isLoadingTMDBPoster = true
+        titleSearchStatus = ""
+        do {
+            let image = try await TMDBService().poster(from: url)
+            guard generation == tmdbPosterGeneration else { return }
+            tmdbPoster = image
+            isLoadingTMDBPoster = false
+        } catch {
+            guard generation == tmdbPosterGeneration else { return }
+            isLoadingTMDBPoster = false
+            titleSearchStatus = AppLocalization.format("Poster preview failed: %@", error.localizedDescription)
         }
-        setCoverSuggestions(CoverSuggestions(titleResult: result))
-        titleResults = []
-        titleSearchStatus = result.artworkURLs.isEmpty
-            ? AppLocalization.string("No suggested cover was provided. Keep the current cover or enter a cover image URL.")
-            : AppLocalization.string("Match selected. Preview and choose a cover, then review the DVD details.")
     }
 
     @MainActor
@@ -471,22 +501,11 @@ struct AddDVDView: View {
     }
 
     private func lookupProduct(_ barcode: String) async throws -> DVDBarcodeProduct {
-        var firstError: Error?
-        do {
-            let product = try await DVDLookupService().searchByBarcode(barcode)
-            if product.exactBarcodeMatch && product.resultCount == 1 { return product }
-            firstError = DVDLookupError.barcodeNotFound
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            firstError = error
+        let product = try await DVDLookupService().searchByBarcode(barcode)
+        guard product.exactBarcodeMatch && product.resultCount == 1 else {
+            throw DVDLookupError.barcodeNotFound
         }
-
-        guard let key = try UPCMDBKeychain.read(),
-              UPCMDBService.validBarcode(barcode) != nil else {
-            throw firstError ?? DVDLookupError.barcodeNotFound
-        }
-        return try await UPCMDBService().lookup(barcode: barcode, key: key)
+        return product
     }
 
     @MainActor
