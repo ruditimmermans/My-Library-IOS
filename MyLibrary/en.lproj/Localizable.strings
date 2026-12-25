@@ -128,6 +128,14 @@
 "Cover preview failed: %@ Try another cover or enter a cover image URL." = "Cover preview failed: %@ Try another cover or enter a cover image URL.";
 "This suggested cover is no longer available." = "This suggested cover is no longer available.";
 "Selected cover: check it matches your DVD. It will replace the URL above when saved." = "Selected cover: check it matches your DVD. It will replace the URL above when saved.";
+"Choose cover from Photos" = "Choose cover from Photos";
+"Choose an image you have rights to use. Prime Video artwork is not imported automatically." = "Choose an image you have rights to use. Prime Video artwork is not imported automatically.";
+"Loading selected image..." = "Loading selected image...";
+"Remove cover" = "Remove cover";
+"Could not load the selected image: %@" = "Could not load the selected image: %@";
+"The selected file is not a valid image." = "The selected file is not a valid image.";
+"The selected image format is not supported." = "The selected image format is not supported.";
+"Save failed: %@ The new cover could not be removed: %@" = "Save failed: %@ The new cover could not be removed: %@";
 "Every DVD needs a title." = "Every DVD needs a title.";
 "This DVD is no longer available." = "This DVD is no longer available.";
 "Cancel" = "Cancel";

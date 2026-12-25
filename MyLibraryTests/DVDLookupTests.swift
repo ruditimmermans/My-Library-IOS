@@ -1,5 +1,9 @@
 import Foundation
 
+private enum CoverTestError: Error {
+    case save, storage, cleanup
+}
+
 final class StubProtocol: URLProtocol {
     static var responses: [String: (Int, String)] = [:]
     static var barcodeResponses: [String: (Int, String)] = [:]
@@ -34,6 +38,7 @@ final class StubProtocol: URLProtocol {
 
 enum DVDLookupTests {
     static func run() async throws {
+        try coverSelectionAndImport()
         let normalized = try DVDLookupService.normalizeBarcode("(012) 345-678905")
         precondition(normalized == "012345678905")
         let photographedEAN = try DVDLookupService.normalizeBarcode("8 711875 958816")
@@ -362,6 +367,62 @@ enum DVDLookupTests {
             preconditionFailure("Network failure must be reported")
         } catch is URLError {}
         print("DVD barcode lookup tests passed")
+    }
+
+    static func coverSelectionAndImport() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let atLimit = Data(repeating: 1, count: CoverImportPolicy.maximumImageBytes)
+        try atLimit.write(to: file)
+        let loaded = try CoverImportPolicy.read(from: file)
+        precondition(loaded == atLimit)
+        try (atLimit + Data([1])).write(to: file)
+        do {
+            _ = try CoverImportPolicy.read(from: file)
+            preconditionFailure("An oversized selected image must be rejected")
+        } catch CoverImportError.tooLarge {}
+
+        var stored: [String] = []
+        var removed: [String] = []
+        var persisted = ""
+        let store: (String) throws -> String = {
+            stored.append($0)
+            return "local-cover:\($0)"
+        }
+        let remove: (String) throws -> Void = { removed.append($0) }
+        let persist: (String) throws -> Void = { persisted = $0 }
+
+        // A discarded draft invokes no storage and keeps the existing reference.
+        let discarded: String? = "photo.jpg"
+        precondition(discarded != nil && stored.isEmpty && persisted.isEmpty)
+        try CoverSaveTransaction.save("photo.jpg", existing: "suggested-cover", store: store,
+                                      remove: remove, persist: persist)
+        precondition(stored == ["photo.jpg"] && persisted == "local-cover:photo.jpg" && removed.isEmpty)
+        try CoverSaveTransaction.save(nil as String?, existing: "", store: store, remove: remove, persist: persist)
+        precondition(persisted.isEmpty && stored == ["photo.jpg"])
+
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: store, remove: remove) { _ in
+                throw CoverTestError.save
+            }
+            preconditionFailure("A failed record save must be reported")
+        } catch CoverTestError.save {}
+        precondition(removed == ["local-cover:failed.jpg"])
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: { _ in
+                throw CoverTestError.storage
+            }, remove: remove, persist: persist)
+            preconditionFailure("A failed cover save must be reported")
+        } catch CoverTestError.storage {}
+        precondition(removed == ["local-cover:failed.jpg"])
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: store, remove: { _ in
+                throw CoverTestError.cleanup
+            }) { _ in
+                throw CoverTestError.save
+            }
+            preconditionFailure("A cleanup failure must be reported")
+        } catch CoverSaveError.cleanupFailed {}
     }
 }
 

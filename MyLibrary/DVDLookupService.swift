@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(UIKit)
+import CoreTransferable
+import ImageIO
+import UniformTypeIdentifiers
+#endif
 #if canImport(Security)
 import Security
 #endif
@@ -40,6 +45,63 @@ enum CoverSuggestionError: LocalizedError {
 
     var errorDescription: String? {
         AppLocalization.string("This suggested cover is no longer available.")
+    }
+}
+
+enum CoverImportError: LocalizedError {
+    case tooLarge
+
+    var errorDescription: String? {
+        AppLocalization.string("The DVD cover image is too large to save.")
+    }
+}
+
+enum CoverImportPolicy {
+    static let maximumImageBytes = 10 * 1024 * 1024
+
+    static func read(from url: URL) throws -> Data {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { file.closeFile() }
+        var data = Data()
+        while let chunk = try file.read(upToCount: min(65_536, maximumImageBytes + 1 - data.count)),
+              !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maximumImageBytes else { throw CoverImportError.tooLarge }
+        }
+        return data
+    }
+}
+
+enum CoverSaveError: LocalizedError {
+    case cleanupFailed(save: String, cleanup: String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .cleanupFailed(save, cleanup):
+            AppLocalization.format("Save failed: %@ The new cover could not be removed: %@", save, cleanup)
+        }
+    }
+}
+
+enum CoverSaveTransaction {
+    static func save<Image>(_ image: Image?, existing: String,
+                            store: (Image) throws -> String,
+                            remove: (String) throws -> Void,
+                            persist: (String) throws -> Void) throws {
+        let newReference = try image.map(store)
+        do {
+            try persist(newReference ?? existing)
+        } catch {
+            if let newReference {
+                do {
+                    try remove(newReference)
+                } catch let cleanupError {
+                    throw CoverSaveError.cleanupFailed(save: error.localizedDescription,
+                                                       cleanup: cleanupError.localizedDescription)
+                }
+            }
+            throw error
+        }
     }
 }
 
@@ -86,6 +148,8 @@ enum CoverImageError: LocalizedError {
     case unsupportedImage
     case invalidImage
     case storageFailure
+    case invalidSelectedImage
+    case unsupportedSelectedImage
 
     var errorDescription: String? {
         switch self {
@@ -103,18 +167,39 @@ enum CoverImageError: LocalizedError {
             AppLocalization.string("The downloaded DVD cover is not a valid image.")
         case .storageFailure:
             AppLocalization.string("The DVD cover could not be saved on this device.")
+        case .invalidSelectedImage:
+            AppLocalization.string("The selected file is not a valid image.")
+        case .unsupportedSelectedImage:
+            AppLocalization.string("The selected image format is not supported.")
         }
     }
 }
 
 enum CoverImageStore {
-    struct DownloadedImage {
+    struct DownloadedImage: Transferable {
         let data: Data
         let fileExtension: String
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(importedContentType: .image) { received in
+                let data = try CoverImportPolicy.read(from: received.file)
+                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let identifier = CGImageSourceGetType(source),
+                      UIImage(data: data) != nil else {
+                    throw CoverImageError.invalidSelectedImage
+                }
+                guard let type = UTType(identifier as String),
+                      let mime = type.preferredMIMEType,
+                      let ext = CoverImageStore.supportedExtension(for: mime) else {
+                    throw CoverImageError.unsupportedSelectedImage
+                }
+                return DownloadedImage(data: data, fileExtension: ext)
+            }
+        }
     }
 
     private static let referencePrefix = "local-cover:"
-    private static let maximumImageBytes = 10 * 1024 * 1024
+    private static let maximumImageBytes = CoverImportPolicy.maximumImageBytes
     private static let supportedExtensions = ["jpg", "png", "gif", "webp", "heic", "heif", "tiff"]
 
     static func fetch(from rawURL: String) async throws -> DownloadedImage {
@@ -192,6 +277,18 @@ enum CoverImageStore {
             .path)
     }
 
+    static func remove(_ reference: String) throws {
+        guard reference.hasPrefix(referencePrefix) else { throw CoverImageError.storageFailure }
+        let fileName = String(reference.dropFirst(referencePrefix.count))
+        guard isSafeFileName(fileName),
+              let applicationSupport = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+              ).first else { throw CoverImageError.storageFailure }
+        try FileManager.default.removeItem(at: applicationSupport
+            .appendingPathComponent("CoverImages", isDirectory: true)
+            .appendingPathComponent(fileName))
+    }
+
     static func remoteURL(from reference: String) -> URL? {
         guard !reference.hasPrefix(referencePrefix) else { return nil }
         return CoverURLPolicy.secureRemoteURL(from: reference)
@@ -207,7 +304,7 @@ enum CoverImageStore {
         return supportedExtensions.contains(fileExtension)
     }
 
-    private static func supportedExtension(for mimeType: String) -> String? {
+    static func supportedExtension(for mimeType: String) -> String? {
         switch mimeType {
         case "image/jpeg": "jpg"
         case "image/png": "png"

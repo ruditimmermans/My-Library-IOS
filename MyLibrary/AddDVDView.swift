@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 import UIKit
+import PhotosUI
 
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
@@ -17,6 +18,9 @@ struct AddDVDView: View {
     @State private var suggestionGeneration = UUID()
     @State private var coverPreview: CoverImageStore.DownloadedImage?
     @State private var selectedCover: CoverImageStore.DownloadedImage?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoGeneration = UUID()
+    @State private var isLoadingPhoto = false
     @State private var coverPreviewIndex: Int?
     @State private var isLoadingCover = false
     @State private var coverStatus = ""
@@ -98,6 +102,13 @@ struct AddDVDView: View {
         }
         .onChange(of: year) {
             invalidateSuggestionsIfNeeded()
+        }
+        .onChange(of: photoItem) {
+            guard let item = photoItem else { return }
+            let generation = UUID()
+            photoGeneration = generation
+            isLoadingPhoto = true
+            Task { await loadPhoto(item, generation: generation) }
         }
     }
 
@@ -214,10 +225,28 @@ struct AddDVDView: View {
                         set: {
                             coverURL = $0
                             selectedCover = nil
+                            photoGeneration = UUID()
                         }
                     ))
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label("Choose cover from Photos", systemImage: "photo")
+                    }
+                    .disabled(isLoadingPhoto || isLoadingCover || isLookingUpDVD || isSearchingTitles)
+                    Text("Choose an image you have rights to use. Prime Video artwork is not imported automatically.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if isLoadingPhoto {
+                        ProgressView("Loading selected image...")
+                    }
+                    if selectedCover != nil || !coverURL.isEmpty {
+                        Button("Remove cover", role: .destructive) {
+                            photoGeneration = UUID()
+                            selectedCover = nil
+                            coverURL = ""
+                        }
+                    }
                     if let selectedCover, let image = UIImage(data: selectedCover.data) {
                         Image(uiImage: image)
                             .resizable()
@@ -246,7 +275,7 @@ struct AddDVDView: View {
                             Button(AppLocalization.format("Preview cover %lld", Int64(index + 1))) {
                                 Task { await previewCover(suggestions, index: index) }
                             }
-                            .disabled(isLoadingCover)
+                            .disabled(isLoadingCover || isLoadingPhoto)
                         }
                         if isLoadingCover {
                             ProgressView("Loading cover...")
@@ -261,6 +290,7 @@ struct AddDVDView: View {
                                 selectedCover = preview
                                 coverStatus = AppLocalization.string("Cover selected. Save to keep it.")
                             }
+                            .disabled(isLoadingPhoto)
                         }
                         if !coverStatus.isEmpty {
                             Text(coverStatus).font(.caption).foregroundStyle(.secondary)
@@ -283,7 +313,7 @@ struct AddDVDView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveMedia() }
-                        .disabled(isSearchingTitles || isLookingUpDVD || isLoadingCover || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSearchingTitles || isLookingUpDVD || isLoadingCover || isLoadingPhoto || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .alert("Unable to complete that action", isPresented: $showsError) {
@@ -500,25 +530,40 @@ struct AddDVDView: View {
     }
 
     @MainActor
+    private func loadPhoto(_ item: PhotosPickerItem, generation: UUID) async {
+        defer {
+            isLoadingPhoto = false
+            photoItem = nil
+        }
+        do {
+            guard let image = try await item.loadTransferable(type: CoverImageStore.DownloadedImage.self) else {
+                throw CoverImageError.invalidSelectedImage
+            }
+            guard photoGeneration == generation else { return }
+            selectedCover = image
+            coverStatus = AppLocalization.string("Cover selected. Save to keep it.")
+        } catch is CancellationError {
+            return
+        } catch {
+            guard photoGeneration == generation else { return }
+            showError(AppLocalization.format("Could not load the selected image: %@", error.localizedDescription))
+        }
+    }
+
+    @MainActor
     private func saveMedia() {
         do {
-            if let selectedCover {
-                coverURL = try CoverImageStore.store(selectedCover)
-                self.selectedCover = nil
+            try CoverSaveTransaction.save(selectedCover, existing: coverURL,
+                                          store: CoverImageStore.store, remove: CoverImageStore.remove) { reference in
+                let fields = DVDFields(
+                    title: title, director: director, barcode: barcode, dvdFormat: dvdFormat,
+                    runtimeMinutes: runtimeMinutes, genre: genre, notes: notes,
+                    coverURL: reference, year: year,
+                    isWatched: isWatched, isWishlisted: isWishlisted
+                )
+                try DVDRecordEditor.save(fields, original: originalFields, editingID: editingID,
+                                         container: modelContext.container)
             }
-        } catch {
-            showError(error.localizedDescription)
-            return
-        }
-        let fields = DVDFields(
-            title: title, director: director, barcode: barcode, dvdFormat: dvdFormat,
-            runtimeMinutes: runtimeMinutes, genre: genre, notes: notes,
-            coverURL: coverURL, year: year,
-            isWatched: isWatched, isWishlisted: isWishlisted
-        )
-        do {
-            try DVDRecordEditor.save(fields, original: originalFields, editingID: editingID,
-                                     container: modelContext.container)
             dismiss()
         } catch {
             showError(error.localizedDescription)
