@@ -7,6 +7,8 @@ struct LocalBackupView: View {
     @State private var backups: [URL] = []
     @State private var selectedBackup: URL?
     @State private var showsConfirmation = false
+    @State private var backupToDelete: URL?
+    @State private var showsDeleteConfirmation = false
     @State private var message = ""
     @State private var showsMessage = false
 
@@ -25,6 +27,11 @@ struct LocalBackupView: View {
                     }
                 }
                 Section("Available backups") {
+                    if !backups.isEmpty {
+                        Text("Swipe left on a backup to delete it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     if backups.isEmpty {
                         Text("No backups found.")
                             .foregroundStyle(.secondary)
@@ -35,6 +42,14 @@ struct LocalBackupView: View {
                             showsConfirmation = true
                         } label: {
                             Text(backup.lastPathComponent)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) {
+                                backupToDelete = backup
+                                showsDeleteConfirmation = true
+                            } label: {
+                                Label("Delete backup", systemImage: "trash")
+                            }
                         }
                     }
                 }
@@ -47,6 +62,12 @@ struct LocalBackupView: View {
                 Button("Cancel", role: .cancel) {}
             } message: { backup in
                 Text(AppLocalization.format("Restore %@? Its DVDs will be added as copies. Existing DVDs and covers will not be replaced; duplicates may result.", backup.lastPathComponent))
+            }
+            .alert("Delete backup?", isPresented: $showsDeleteConfirmation, presenting: backupToDelete) { backup in
+                Button("Delete backup", role: .destructive) { delete(backup) }
+                Button("Cancel", role: .cancel) {}
+            } message: { backup in
+                Text(AppLocalization.format("Permanently delete %@? Your current library and other backups will not be affected.", backup.lastPathComponent))
             }
             .alert("Backup", isPresented: $showsMessage) {
                 Button("OK", role: .cancel) {}
@@ -80,6 +101,18 @@ struct LocalBackupView: View {
             if modelContext.hasChanges { try modelContext.save() }
             let count = try LocalBackup.restore(container: modelContext.container, from: url)
             show(AppLocalization.format("Restored %lld DVDs as copies.", Int64(count)))
+        } catch {
+            show(error.localizedDescription)
+        }
+    }
+
+    private func delete(_ url: URL) {
+        do {
+            try LocalBackup.delete(url)
+            backups.removeAll { $0 == url }
+            if automaticStatus.contains(url.lastPathComponent) {
+                automaticStatus = ""
+            }
         } catch {
             show(error.localizedDescription)
         }

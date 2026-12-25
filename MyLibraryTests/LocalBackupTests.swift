@@ -17,6 +17,7 @@ struct LocalBackupTests {
                                           covers: root.appendingPathComponent("Covers"))
         try roundTripAndFailures(storage)
         try retention(root)
+        try deletion(root)
         print("Local backup tests passed")
     }
 
@@ -189,5 +190,42 @@ struct LocalBackupTests {
             preconditionFailure("Corrupt latest backup ignored")
         } catch is DecodingError {}
         try check(try LocalBackup.list(storage: storage).count == 7)
+    }
+
+    @MainActor
+    static func deletion(_ root: URL) throws {
+        let fm = FileManager.default
+        let storage = LocalBackup.Storage(backups: root.appendingPathComponent("DeleteBackups"),
+                                          covers: root.appendingPathComponent("DeleteCovers"))
+        let source = try container()
+        let context = ModelContext(source)
+        context.insert(Book(title: "Kept", coverURL: "local-cover:cover.jpg"))
+        try context.save()
+        try fm.createDirectory(at: storage.covers, withIntermediateDirectories: true)
+        let cover = storage.covers.appendingPathComponent("cover.jpg")
+        try Data([1, 2, 3]).write(to: cover)
+        let first = try LocalBackup.create(container: source, automatic: false, storage: storage)
+        let second = try LocalBackup.create(container: source, automatic: false, storage: storage)
+
+        var failing = storage
+        failing.remove = { _ in throw Injected.failure }
+        do {
+            try LocalBackup.delete(first, storage: failing)
+            preconditionFailure("Delete failure ignored")
+        } catch Injected.failure {}
+        try check(Set(try LocalBackup.list(storage: storage)) == Set([first, second]))
+
+        do {
+            try LocalBackup.delete(cover, storage: storage)
+            preconditionFailure("Non-backup file accepted")
+        } catch LocalBackupError.invalidBackup {}
+        try LocalBackup.delete(first, storage: storage)
+        try check(try LocalBackup.list(storage: storage) == [second])
+        try check(try fetch(source).map(\.title) == ["Kept"])
+        try check(try Data(contentsOf: cover) == Data([1, 2, 3]))
+        do {
+            try LocalBackup.delete(first, storage: storage)
+            preconditionFailure("Missing backup accepted")
+        } catch LocalBackupError.invalidBackup {}
     }
 }

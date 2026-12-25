@@ -27,7 +27,7 @@ To mark a DVD watched or unwatched, swipe right on its collection row or touch a
 
 ## Data and compatibility
 
-The **Backups** tab saves DVD records and locally stored cover photos in `On My iPhone > My Library > Backups` in the Files app. API keys and other Keychain credentials are not included. Tap **Back up now** to create a manual snapshot, or select a snapshot and confirm **Restore copies** to add its DVDs without replacing existing records. Restoring the same backup more than once creates duplicates. Legacy non-DVD records are not included.
+The **Backups** tab saves DVD records and locally stored cover photos in `On My iPhone > My Library > Backups` in the Files app. API keys and other Keychain credentials are not included. Tap **Back up now** to create a manual snapshot, or select a snapshot and confirm **Restore copies** to add its DVDs without replacing existing records. Swipe left on an individual backup and confirm **Delete backup** to remove only that file. Restoring the same backup more than once creates duplicates. Legacy non-DVD records are not included.
 
 The app also attempts automatic snapshots after saved changes while it is active and when it opens. It keeps up to five automatic snapshots; manually created snapshots are not automatically removed. iOS may suspend or terminate the app, so background or immediate backups are not guaranteed. The Backups tab shows the latest automatic result; failures are reported. Copy backups to a separate device or storage location: deleting the app, losing the iPhone, or running out of storage can remove or prevent local backups. Backup files contain your library data and cover photos, so keep copies in a trusted location.
 

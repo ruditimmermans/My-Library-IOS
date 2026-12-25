@@ -15,6 +15,10 @@
 "No backups found." = "No backups found.";
 "Restore backup?" = "Restore backup?";
 "Restore copies" = "Restore copies";
+"Delete backup" = "Delete backup";
+"Delete backup?" = "Delete backup?";
+"Swipe left on a backup to delete it." = "Swipe left on a backup to delete it.";
+"Permanently delete %@? Your current library and other backups will not be affected." = "Permanently delete %@? Your current library and other backups will not be affected.";
 "Restore %@? Its DVDs will be added as copies. Existing DVDs and covers will not be replaced; duplicates may result." = "Restore %@? Its DVDs will be added as copies. Existing DVDs and covers will not be replaced; duplicates may result.";
 "Backup" = "Backup";
 "Backup saved: %@" = "Backup saved: %@";
