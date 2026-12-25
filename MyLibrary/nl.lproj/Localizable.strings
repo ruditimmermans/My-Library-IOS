@@ -113,6 +113,10 @@
 "Add to wishlist" = "Toevoegen aan verlanglijst";
 "I've watched this DVD" = "Ik heb deze dvd bekeken";
 "Add to collection" = "Toevoegen aan collectie";
+"Edit DVD" = "Dvd bewerken";
+"Edit DVD details" = "Dvd-gegevens bewerken";
+"Every DVD needs a title." = "Elke dvd heeft een titel nodig.";
+"This DVD is no longer available." = "Deze dvd is niet meer beschikbaar.";
 "Cancel" = "Annuleren";
 "Save" = "Opslaan";
 "Scan a barcode" = "Barcode scannen";
