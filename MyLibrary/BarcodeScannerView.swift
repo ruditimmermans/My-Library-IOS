@@ -33,7 +33,7 @@ struct ScannerScreen: View {
                             ? AppLocalization.string("Tap the highlighted DVD title. You can edit it after scanning.")
                             : AppLocalization.string("Show the entire barcode in good light. Move closer or pinch to zoom."))
                         if kind == .title {
-                            Text("Text is recognized on device. The selected title is sent to UPCMDB for search.")
+                            Text("Text is recognized on device. The selected title is sent to TMDB for search.")
                         }
                     }
                     .font(.footnote)

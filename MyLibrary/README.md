@@ -5,8 +5,8 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 ## Features
 
 - Add DVDs manually or scan/enter an 8-, 12-, 13-, or 14-digit UPC/EAN barcode.
-- Scan a DVD title on device or type it to search UPCMDB. Tap a possible match and review the details before saving; a title match does not establish an exact edition.
-- Barcode and title matches require review before saving. For an exact barcode match or selected title result, preview the provider's suggested images and choose the one matching your edition; provider artwork may still be incorrect. Alternatively, take a cover photo, choose an image from Photos, or enter an image URL. The camera offers a preview and retake; accepted photos stay in the draft until you save and are not added to Photos. You can replace or remove a cover; Cancel leaves the record unchanged. Choose only images you have rights to use. Prime Video artwork is not imported automatically.
+- Scan a DVD title on device or type it to search TMDB. Tap a possible match to preview its movie poster; results and posters are temporary and are not saved to the library.
+- Barcode matches require review before saving. For an exact barcode match, preview the provider's suggested images and choose the one matching your edition; provider artwork may still be incorrect. Alternatively, take a cover photo, choose an image from Photos, or enter an image URL. The camera offers a preview and retake; accepted photos stay in the draft until you save and are not added to Photos. You can replace or remove a cover; Cancel leaves the record unchanged. Choose only images you have rights to use. Prime Video and TMDB artwork are not imported.
 - Store the director, disc format, runtime, genre, release year, notes, and cover artwork.
 - Tap a loaded collection or wishlist cover to view it larger; pinch and drag or use the zoom buttons to inspect it. Tap the DVD details to edit the record.
 - Search and sort the collection, keep a wishlist, and mark DVDs as watched.
@@ -17,11 +17,15 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 - View the app name, version, and GNU General Public License notice on the About screen.
 - Use the DVD-disc app icon.
 
-Barcode lookup uses [UPCitemdb](https://www.upcitemdb.com/) first and optionally [UPCMDB](https://upcmdb.com/) as a fallback for valid UPC-12 and EAN-13 physical movie releases. Create a UPCMDB account and enter its API key under **About → UPCMDB barcode lookup**; the masked key is stored in this device's Keychain, not in CSV exports, and can be removed there. UPCMDB currently advertises 500 free lookups per month; check its current plan and terms. A barcode is sent to UPCMDB only when a key is configured and the first provider has no exact single match. UPCMDB results must contain an exact barcode, movie type and supported disc format. Catalog coverage varies; lookup failures, denied access, and quota limits leave manual entry available. Selected artwork is stored locally on the device.
+Barcode lookup uses [UPCitemdb](https://www.upcitemdb.com/). Catalog coverage varies; lookup failures and quota limits leave manual entry available. TMDB does not provide UPC/EAN barcode lookup or identify physical disc editions.
 
-Title scanning uses on-device text recognition; after tapping recognized text, the text is sent to UPCMDB for search using the configured key. Edit the query and search again if needed. Selecting a result fills available title, year, format and edition details and offers that result's artwork for review; existing barcode and artwork are retained until changed and should be checked. UPCMDB's [terms](https://upcmdb.com/terms) prohibit redistribution but do not clarify whether personal storage or CSV export is permitted; contact UPCMDB for clarification.
+Title scanning uses on-device text recognition; after tapping recognized text, the text is sent to TMDB's movie title search. Create a TMDB account, apply for API access in [API settings](https://www.themoviedb.org/settings/api), and enter the **API Read Access Token** under **About → TMDB movie title lookup**. The token is stored in this device's Keychain and can be removed there. The results show movie titles and release years, not DVD editions; tap a result to preview its movie poster, which may differ from a DVD cover. Results and posters are temporary and are not imported or included in backups. Enter library details manually or use the barcode provider. TMDB's [API terms](https://www.themoviedb.org/api-terms-of-use) limit caching to six months and require a separate agreement for commercial use. See also TMDB's [API FAQ](https://developer.themoviedb.org/docs/faq).
 
-The optional **Search Prime Video** button sends the entered title to Prime Video only when tapped. The system opens a Prime Video web search in the default browser or an associated app, without importing data; return to the app to enter details manually or search UPCMDB. Prime Video determines regional availability and storefront behavior; results can vary by location and account.
+This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+
+The previous UPCMDB key, if configured, remains unused in the device Keychain; this version does not automatically delete it.
+
+The optional **Search Prime Video** button sends the entered title to Prime Video only when tapped. The system opens a Prime Video web search in the default browser or an associated app, without importing data; return to the app to enter details manually or search TMDB. Prime Video determines regional availability and storefront behavior; results can vary by location and account.
 
 To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
 

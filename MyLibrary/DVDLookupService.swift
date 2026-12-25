@@ -504,8 +504,8 @@ private struct UPCItemResponse: Decodable {
 }
 
 #if canImport(Security)
-enum UPCMDBKeychain {
-    private static let service = "com.mylibrary.upcmdb"
+enum TMDBKeychain {
+    private static let service = "com.mylibrary.tmdb"
     private static let account = "api-key"
 
     private static var query: [String: Any] {
@@ -523,7 +523,7 @@ enum UPCMDBKeychain {
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data,
               let value = String(data: data, encoding: .utf8), !value.isEmpty else {
-            throw UPCMDBError.keychain
+            throw TMDBError.keychain
         }
         return value
     }
@@ -531,7 +531,7 @@ enum UPCMDBKeychain {
     static func save(_ value: String) throws {
         let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else {
-            throw UPCMDBError.invalidKey
+            throw TMDBError.invalidKey
         }
         let data = Data(key.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -539,38 +539,37 @@ enum UPCMDBKeychain {
             var attributes = query
             attributes[kSecValueData as String] = data
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { throw UPCMDBError.keychain }
+            guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { throw TMDBError.keychain }
         } else if status != errSecSuccess {
-            throw UPCMDBError.keychain
+            throw TMDBError.keychain
         }
     }
 
     static func remove() throws {
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw UPCMDBError.keychain }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw TMDBError.keychain }
     }
 }
 #endif
 
-enum UPCMDBError: LocalizedError {
-    case invalidKey, keychain, unauthorized, rateLimited, notFound, invalidResponse, invalidTitle
+enum TMDBError: LocalizedError {
+    case invalidKey, keychain, unauthorized, rateLimited, invalidResponse, invalidTitle
     case providerStatus(Int)
 
     var errorDescription: String? {
         switch self {
-        case .invalidKey: AppLocalization.string("Enter a valid UPCMDB API key.")
-        case .keychain: AppLocalization.string("The UPCMDB key could not be accessed in Keychain.")
-        case .unauthorized: AppLocalization.string("UPCMDB rejected the API key or its permissions.")
-        case .rateLimited: AppLocalization.string("The UPCMDB lookup quota was reached.")
-        case .notFound: AppLocalization.string("UPCMDB did not find one matching physical movie release.")
-        case .invalidResponse: AppLocalization.string("UPCMDB returned an unexpected response.")
-        case .invalidTitle: AppLocalization.string("Enter a title to search UPCMDB.")
-        case let .providerStatus(status): AppLocalization.format("UPCMDB returned HTTP %lld.", Int64(status))
+        case .invalidKey: AppLocalization.string("Enter a valid TMDB API read access token.")
+        case .keychain: AppLocalization.string("The TMDB token could not be accessed in Keychain.")
+        case .unauthorized: AppLocalization.string("TMDB rejected the API read access token.")
+        case .rateLimited: AppLocalization.string("The TMDB lookup quota was reached.")
+        case .invalidResponse: AppLocalization.string("TMDB returned an unexpected response.")
+        case .invalidTitle: AppLocalization.string("Enter a title to search TMDB.")
+        case let .providerStatus(status): AppLocalization.format("TMDB returned HTTP %lld.", Int64(status))
         }
     }
 }
 
-private final class UPCMDBRedirectGuard: NSObject, URLSessionTaskDelegate {
+private final class TMDBRedirectGuard: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
@@ -579,128 +578,99 @@ private final class UPCMDBRedirectGuard: NSObject, URLSessionTaskDelegate {
     }
 }
 
-struct UPCMDBService {
+struct TMDBService {
+    private static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
     private let session: URLSession
-    init(session: URLSession = .shared) { self.session = session }
-
-    static func validBarcode(_ input: String) -> String? {
-        guard let code = try? DVDLookupService.normalizeBarcode(input),
-              code.count == 12 || code.count == 13 else { return nil }
-        let digits = code.utf8.map { Int($0 - 48) }
-        let sum = digits.dropLast().reversed().enumerated().reduce(0) {
-            $0 + $1.element * ($1.offset.isMultiple(of: 2) ? 3 : 1)
-        }
-        return (sum + digits.last!).isMultiple(of: 10) ? code : nil
-    }
-
-    static func request(barcode: String, key: String) throws -> URLRequest {
-        guard let code = validBarcode(barcode) else { throw DVDLookupError.invalidBarcode }
-        let path = code.count == 12 ? "v1/lookup/\(code)" : "v1/lookup/ean/\(code)"
-        guard let url = URL(string: "https://us-central1-upcmdb-cbae5.cloudfunctions.net/api/\(path)") else {
-            throw UPCMDBError.invalidResponse
-        }
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
-        request.timeoutInterval = 20
-        return request
+    init(session: URLSession? = nil) {
+        self.session = session ?? Self.defaultSession
     }
 
     static func titleRequest(title: String, key: String) throws -> URLRequest {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw UPCMDBError.invalidTitle }
-        var components = URLComponents(string: "https://us-central1-upcmdb-cbae5.cloudfunctions.net/api/v1/search")
-        components?.queryItems = [URLQueryItem(name: "title", value: title)]
-        guard let url = components?.url else { throw UPCMDBError.invalidResponse }
-        var request = URLRequest(url: url)
+        guard !title.isEmpty else { throw TMDBError.invalidTitle }
+        guard !key.isEmpty, !key.contains("\n"), !key.contains("\r") else { throw TMDBError.invalidKey }
+        var components = URLComponents(string: "https://api.themoviedb.org/3/search/movie")
+        components?.queryItems = [URLQueryItem(name: "query", value: title)]
+        guard let url = components?.url else { throw TMDBError.invalidResponse }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(key, forHTTPHeaderField: "x-api-key")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 20
         return request
     }
 
     func search(title: String, key: String) async throws -> [DVDTitleResult] {
         let request = try Self.titleRequest(title: title, key: key)
-        let (data, response) = try await session.data(for: request, delegate: UPCMDBRedirectGuard())
+        let (data, response) = try await session.data(for: request, delegate: TMDBRedirectGuard())
         guard let http = response as? HTTPURLResponse, http.url == request.url else {
-            throw UPCMDBError.invalidResponse
+            throw TMDBError.invalidResponse
         }
         switch http.statusCode {
-        case 401, 403: throw UPCMDBError.unauthorized
-        case 429: throw UPCMDBError.rateLimited
+        case 401, 403: throw TMDBError.unauthorized
+        case 429: throw TMDBError.rateLimited
         case 200..<300: break
-        default: throw UPCMDBError.providerStatus(http.statusCode)
+        default: throw TMDBError.providerStatus(http.statusCode)
         }
         return try Self.parseTitleResults(data: data)
     }
 
     static func parseTitleResults(data: Data) throws -> [DVDTitleResult] {
-        let decoder = JSONDecoder()
-        let records: [UPCMDBRecord]
-        if let direct = try? decoder.decode([UPCMDBRecord].self, from: data) {
-            records = direct
-        } else if let wrapper = try? decoder.decode(UPCMDBSearchEnvelope.self, from: data),
-                  wrapper.status == "success" {
-            records = wrapper.data
-        } else {
-            throw UPCMDBError.invalidResponse
+        guard let response = try? JSONDecoder().decode(TMDBSearchEnvelope.self, from: data) else {
+            throw TMDBError.invalidResponse
         }
-        return records.compactMap { record in
+        return response.results.compactMap { record in
             let title = record.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty,
-                  record.type == nil || record.type?.lowercased() == "movie",
-                  record.mediaType == nil || record.mediaType?.lowercased() == "movie" else { return nil }
-            return DVDTitleResult(title: title, year: record.year, format: record.format,
-                                  edition: record.specialFeatures,
-                                  artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []))
+            guard !title.isEmpty else { return nil }
+            let year = record.releaseDate.flatMap { Int($0.prefix(4)) }
+            let poster = record.posterPath.flatMap { path -> String? in
+                guard path != "/.", path != "/..", path.first == "/", path.dropFirst().allSatisfy({
+                    $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_" || $0 == "-")
+                }), path.count > 1 else { return nil }
+                return "https://image.tmdb.org/t/p/w500\(path)"
+            }
+            return DVDTitleResult(title: title, year: year, format: nil,
+                                  edition: nil, artworkURLs: poster.map { [$0] } ?? [])
         }
-    }
-
-    func lookup(barcode: String, key: String) async throws -> DVDBarcodeProduct {
-        let request = try Self.request(barcode: barcode, key: key)
-        let (data, response) = try await session.data(for: request, delegate: UPCMDBRedirectGuard())
-        guard let http = response as? HTTPURLResponse,
-              http.url == request.url else { throw UPCMDBError.invalidResponse }
-        switch http.statusCode {
-        case 401, 403: throw UPCMDBError.unauthorized
-        case 404: throw UPCMDBError.notFound
-        case 429: throw UPCMDBError.rateLimited
-        case 200..<300: break
-        default: throw UPCMDBError.providerStatus(http.statusCode)
-        }
-        return try Self.parse(data: data, barcode: barcode)
-    }
-
-    static func parse(data: Data, barcode: String) throws -> DVDBarcodeProduct {
-        let decoder = JSONDecoder()
-        let record: UPCMDBRecord
-        if let direct = try? decoder.decode(UPCMDBRecord.self, from: data) {
-            record = direct
-        } else if let wrapper = try? decoder.decode(UPCMDBEnvelope.self, from: data),
-                  wrapper.status == "success" {
-            record = wrapper.data
-        } else {
-            throw UPCMDBError.invalidResponse
-        }
-        let identifiers = [record.upc.map { $0.count == 11 ? "0" + $0 : $0 }, record.ean].compactMap { $0 }
-        guard let scanned = validBarcode(barcode), !identifiers.isEmpty,
-              identifiers.allSatisfy({ value in
-                  guard let valid = validBarcode(value) else { return false }
-                  return DVDLookupService.canonicalBarcode(valid) == DVDLookupService.canonicalBarcode(scanned)
-              }),
-              (record.type?.lowercased() == "movie" || record.mediaType?.lowercased() == "movie"),
-              (record.type == nil || record.type?.lowercased() == "movie"),
-              (record.mediaType == nil || record.mediaType?.lowercased() == "movie"),
-              let format = record.format?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              let mappedFormat = ["dvd": "DVD", "blu-ray": "Blu-ray", "4k uhd": "4K UHD", "4k": "4K UHD", "uhd": "4K UHD"][format],
-              !record.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw UPCMDBError.notFound
-        }
-        return DVDBarcodeProduct(title: record.title, artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []),
-                                 exactBarcodeMatch: true, resultCount: 1, year: record.year,
-                                 format: mappedFormat, edition: record.specialFeatures, imdbID: record.imdbID)
     }
 }
+
+#if canImport(UIKit)
+extension TMDBService {
+    func poster(from rawURL: String) async throws -> UIImage {
+        guard let components = URLComponents(string: rawURL),
+              components.scheme == "https", components.host == "image.tmdb.org",
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              components.path.hasPrefix("/t/p/w500/"),
+              let url = components.url else { throw CoverImageError.invalidURL }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.timeoutInterval = 20
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await session.bytes(for: request, delegate: TMDBRedirectGuard())
+        guard let http = response as? HTTPURLResponse, http.url == url else {
+            throw CoverImageError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else { throw CoverImageError.providerStatus(http.statusCode) }
+        guard http.expectedContentLength <= Int64(CoverImportPolicy.maximumImageBytes) else {
+            throw CoverImageError.tooLarge
+        }
+        guard let mime = http.mimeType, CoverImageStore.supportedExtension(for: mime.lowercased()) != nil else {
+            throw CoverImageError.unsupportedImage
+        }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < CoverImportPolicy.maximumImageBytes else { throw CoverImageError.tooLarge }
+            data.append(byte)
+        }
+        guard let image = UIImage(data: data) else { throw CoverImageError.invalidImage }
+        return image
+    }
+}
+#endif
 
 struct DVDTitleResult {
     let title: String
@@ -725,30 +695,18 @@ enum PrimeVideoTitleSearch {
     }
 }
 
-private struct UPCMDBSearchEnvelope: Decodable {
-    let status: String
-    let data: [UPCMDBRecord]
+private struct TMDBSearchEnvelope: Decodable {
+    let results: [TMDBRecord]
 }
 
-private struct UPCMDBEnvelope: Decodable {
-    let status: String
-    let data: UPCMDBRecord
-}
-
-private struct UPCMDBRecord: Decodable {
-    let upc: String?
-    let ean: String?
+private struct TMDBRecord: Decodable {
     let title: String
-    let year: Int?
-    let format: String?
-    let type: String?
-    let mediaType: String?
-    let specialFeatures: String?
-    let images: [String]?
-    let imdbID: String?
+    let releaseDate: String?
+    let posterPath: String?
 
     enum CodingKeys: String, CodingKey {
-        case upc, ean, title, year, format, type, mediaType, images, imdbID
-        case specialFeatures = "special_features"
+        case title
+        case releaseDate = "release_date"
+        case posterPath = "poster_path"
     }
 }
