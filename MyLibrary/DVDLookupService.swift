@@ -17,6 +17,32 @@ struct DVDBarcodeProduct {
     var imdbID: String? = nil
 }
 
+struct CoverSuggestions {
+    let urls: [String]
+
+    init(product: DVDBarcodeProduct) {
+        urls = product.exactBarcodeMatch && product.resultCount == 1
+            ? CoverURLPolicy.candidates(from: product.artworkURLs) : []
+    }
+
+    init(titleResult: DVDTitleResult) {
+        urls = CoverURLPolicy.candidates(from: titleResult.artworkURLs)
+    }
+
+    func preview<T>(at index: Int, fetch: (String) async throws -> T) async throws -> T {
+        guard urls.indices.contains(index) else { throw CoverSuggestionError.invalidSelection }
+        return try await fetch(urls[index])
+    }
+}
+
+enum CoverSuggestionError: LocalizedError {
+    case invalidSelection
+
+    var errorDescription: String? {
+        AppLocalization.string("This suggested cover is no longer available.")
+    }
+}
+
 enum CoverURLPolicy {
     static func secureRemoteURL(from value: String) -> URL? {
         guard let components = URLComponents(string: value),
@@ -51,33 +77,6 @@ enum CoverURLPolicy {
     }
 }
 
-enum CoverDownloadResult: Equatable {
-    case downloaded(String)
-    case missing
-    case failed(String)
-}
-
-enum CoverDownload {
-    static func firstAvailable(
-        from urls: [String],
-        download: (String) async throws -> String
-    ) async throws -> CoverDownloadResult {
-        guard !urls.isEmpty else { return .missing }
-        var lastError = ""
-        for url in urls {
-            try Task.checkCancellation()
-            do {
-                return .downloaded(try await download(url))
-            } catch {
-                try Task.checkCancellation()
-                if error is CancellationError { throw error }
-                lastError = error.localizedDescription
-            }
-        }
-        return .failed(lastError)
-    }
-}
-
 #if canImport(UIKit)
 enum CoverImageError: LocalizedError {
     case invalidURL
@@ -109,11 +108,16 @@ enum CoverImageError: LocalizedError {
 }
 
 enum CoverImageStore {
+    struct DownloadedImage {
+        let data: Data
+        let fileExtension: String
+    }
+
     private static let referencePrefix = "local-cover:"
     private static let maximumImageBytes = 10 * 1024 * 1024
     private static let supportedExtensions = ["jpg", "png", "gif", "webp", "heic", "heif", "tiff"]
 
-    static func download(from rawURL: String) async throws -> String {
+    static func fetch(from rawURL: String) async throws -> DownloadedImage {
         guard let url = CoverURLPolicy.secureRemoteURL(from: rawURL) else {
             throw CoverImageError.invalidURL
         }
@@ -150,6 +154,10 @@ enum CoverImageStore {
         guard UIImage(data: data) != nil else {
             throw CoverImageError.invalidImage
         }
+        return DownloadedImage(data: data, fileExtension: fileExtension)
+    }
+
+    static func store(_ image: DownloadedImage) throws -> String {
         guard let applicationSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
@@ -160,8 +168,8 @@ enum CoverImageStore {
         let directory = applicationSupport.appendingPathComponent("CoverImages", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let fileName = "\(UUID().uuidString).\(fileExtension)"
-            try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+            let fileName = "\(UUID().uuidString).\(image.fileExtension)"
+            try image.data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
             return referencePrefix + fileName
         } catch {
             throw CoverImageError.storageFailure
@@ -360,9 +368,12 @@ struct DVDLookupService {
             throw DVDLookupError.invalidResponse
         }
         let resultCount = max(products.count, barcodeResponse.total ?? products.count)
-        let exactBarcodeMatch = resultCount == 1 && [product.upc, product.ean, product.gtin]
-            .compactMap { $0 }
-            .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(originalCode) }
+        let identifiers = [product.upc, product.ean, product.gtin].compactMap { $0 }
+        let exactBarcodeMatch = resultCount == 1 && !identifiers.isEmpty
+            && identifiers.allSatisfy {
+                guard let identifier = Self.canonicalBarcode($0) else { return false }
+                return identifier == Self.canonicalBarcode(originalCode)
+            }
         return DVDBarcodeProduct(
             title: product.title,
             artworkURLs: CoverURLPolicy.candidates(from: product.images ?? []),
@@ -534,7 +545,8 @@ struct UPCMDBService {
                   record.type == nil || record.type?.lowercased() == "movie",
                   record.mediaType == nil || record.mediaType?.lowercased() == "movie" else { return nil }
             return DVDTitleResult(title: title, year: record.year, format: record.format,
-                                  edition: record.specialFeatures)
+                                  edition: record.specialFeatures,
+                                  artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []))
         }
     }
 
@@ -589,6 +601,7 @@ struct DVDTitleResult {
     let year: Int?
     let format: String?
     let edition: String?
+    let artworkURLs: [String]
 }
 
 enum PrimeVideoTitleSearch {

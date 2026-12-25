@@ -169,43 +169,50 @@ enum DVDLookupTests {
         precondition(StubProtocol.requestedBarcodes == ["12345678"])
         StubProtocol.barcodeResponses = [:]
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"total":2,"items":[{"title":"Movie","upc":"012345678905"}]}
+        {"total":2,"items":[{"title":"Movie","upc":"012345678905","images":["https://example.org/a.jpg"]}]}
         """)
         let partialPage = try await service.searchByBarcode("012345678905")
         precondition(!partialPage.exactBarcodeMatch && partialPage.resultCount == 2)
+        let suggestions = CoverSuggestions(product: product)
+        precondition(suggestions.urls == product.artworkURLs)
         var attempted: [String] = []
-        let cover = try await CoverDownload.firstAvailable(from: product.artworkURLs) { url in
-            attempted.append(url)
-            if url.contains("broken") { throw URLError(.cannotConnectToHost) }
-            return "local-cover:cover.jpg"
-        }
-        precondition(cover == .downloaded("local-cover:cover.jpg") && attempted == product.artworkURLs)
-        let missing = try await CoverDownload.firstAvailable(from: []) { _ in
-            preconditionFailure("An empty list must not trigger a download")
-        }
-        precondition(missing == .missing)
-        let failed = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
-            throw URLError(.cannotConnectToHost)
-        }
-        if case .failed = failed {} else { preconditionFailure("Failed covers must be reported") }
         do {
-            _ = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
-                throw CancellationError()
+            let _: String = try await suggestions.preview(at: 0) { url in
+                attempted.append(url)
+                throw URLError(.cannotConnectToHost)
             }
-            preconditionFailure("Cancellation must be propagated")
-        } catch is CancellationError {}
+            preconditionFailure("A failed preview must be reported")
+        } catch is URLError {}
+        precondition(attempted == [product.artworkURLs[0]])
+        let preview = try await suggestions.preview(at: 1) { url in
+            attempted.append(url)
+            return "preview of \(url)"
+        }
+        precondition(preview == "preview of \(product.artworkURLs[1])" && attempted == product.artworkURLs)
+        do {
+            _ = try await suggestions.preview(at: 2) { _ in "unexpected" }
+            preconditionFailure("An invalid cover selection must fail")
+        } catch CoverSuggestionError.invalidSelection {}
+        precondition(CoverSuggestions(product: partialPage).urls.isEmpty)
+        let noCover = DVDBarcodeProduct(title: "Movie", artworkURLs: [], exactBarcodeMatch: true, resultCount: 1)
+        precondition(CoverSuggestions(product: noCover).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"items":[{"title":"Movie","upc":"111111111111"}]}
+        {"items":[{"title":"Movie","upc":"111111111111","images":["https://example.org/wrong.jpg"]}]}
         """)
         let mismatch = try await service.searchByBarcode("012345678905")
-        precondition(!mismatch.exactBarcodeMatch)
+        precondition(!mismatch.exactBarcodeMatch && CoverSuggestions(product: mismatch).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"items":[{"title":"Movie","upc":"012345678905"},{"title":"Other","upc":"012345678905"}]}
+        {"items":[{"title":"Movie","upc":"012345678905","images":["https://example.org/a.jpg"]},{"title":"Other","upc":"012345678905"}]}
         """)
         let ambiguous = try await service.searchByBarcode("012345678905")
-        precondition(!ambiguous.exactBarcodeMatch && ambiguous.resultCount == 2)
+        precondition(!ambiguous.exactBarcodeMatch && ambiguous.resultCount == 2 && CoverSuggestions(product: ambiguous).urls.isEmpty)
+        StubProtocol.responses["api.upcitemdb.com"] = (200, """
+        {"items":[{"title":"Movie","upc":"012345678905","ean":"4006381333931","images":["https://example.org/wrong.jpg"]}]}
+        """)
+        let conflicting = try await service.searchByBarcode("012345678905")
+        precondition(!conflicting.exactBarcodeMatch && CoverSuggestions(product: conflicting).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (429, "")
         do {
@@ -319,10 +326,13 @@ enum DVDLookupTests {
         } catch UPCMDBError.invalidTitle {}
         let second = body.replacingOccurrences(of: "Movie", with: "Other Movie")
             .replacingOccurrences(of: "1999", with: "2001")
+            .replacingOccurrences(of: "cover.jpg", with: "other.jpg")
         StubProtocol.responses[upcmdbHost] = (200, "[\(body),\(second)]")
         let matches = try await upcmdb.search(title: "Movie", key: sampleKey)
         precondition(matches.count == 2 && matches[0].title == "Movie" && matches[1].year == 2001)
         precondition(matches[0].format == "DVD" && matches[0].edition == "Special edition")
+        precondition(CoverSuggestions(titleResult: matches[0]).urls == ["https://example.org/cover.jpg"])
+        precondition(CoverSuggestions(titleResult: matches[1]).urls == ["https://example.org/other.jpg"])
         let wrappedMatches = try UPCMDBService.parseTitleResults(data: Data("{\"status\":\"success\",\"data\":[\(body)]}".utf8))
         precondition(wrappedMatches.count == 1 && wrappedMatches[0].title == "Movie")
         let nonMovie = body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\"")

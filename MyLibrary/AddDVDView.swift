@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct AddDVDView: View {
     @Environment(\.dismiss) private var dismiss
@@ -8,7 +9,17 @@ struct AddDVDView: View {
 
     private let editingID: UUID?
     private let originalFields: DVDFields?
-    @State private var dvdBarcodeCoverReference: String?
+    @State private var coverSuggestions: CoverSuggestions?
+    @State private var suggestionTitle = ""
+    @State private var suggestionBarcode = ""
+    @State private var suggestionFormat = ""
+    @State private var suggestionYear = ""
+    @State private var suggestionGeneration = UUID()
+    @State private var coverPreview: CoverImageStore.DownloadedImage?
+    @State private var selectedCover: CoverImageStore.DownloadedImage?
+    @State private var coverPreviewIndex: Int?
+    @State private var isLoadingCover = false
+    @State private var coverStatus = ""
     @State private var dvdLookupStatus = ""
     @State private var title = ""
     @State private var director = ""
@@ -76,11 +87,17 @@ struct AddDVDView: View {
                 addForm
             }
         }
-        .onChange(of: coverURL) {
-            dvdBarcodeCoverReference = nil
-        }
         .onChange(of: barcode) {
-            dvdBarcodeCoverReference = nil
+            invalidateSuggestionsIfNeeded()
+        }
+        .onChange(of: title) {
+            invalidateSuggestionsIfNeeded()
+        }
+        .onChange(of: dvdFormat) {
+            invalidateSuggestionsIfNeeded()
+        }
+        .onChange(of: year) {
+            invalidateSuggestionsIfNeeded()
         }
     }
 
@@ -89,6 +106,7 @@ struct AddDVDView: View {
                 Section("Find a DVD") {
                     TextField("Barcode / UPC (optional)", text: $barcode)
                         .keyboardType(.numbersAndPunctuation)
+                        .disabled(isLookingUpDVD)
 
                     Button {
                         Task { await searchDVDByBarcode() }
@@ -139,6 +157,7 @@ struct AddDVDView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Use title for manual entry") {
+                        clearCoverSuggestions()
                         title = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                         titleResults = []
                         titleSearchStatus = AppLocalization.string("Review all DVD details, then save.")
@@ -190,18 +209,63 @@ struct AddDVDView: View {
                     TextField("Genre", text: $genre)
                     TextField("Release year", text: $year)
                         .keyboardType(.numberPad)
-                    TextField("Cover image URL", text: $coverURL)
+                    TextField("Cover image URL", text: Binding(
+                        get: { coverURL },
+                        set: {
+                            coverURL = $0
+                            selectedCover = nil
+                        }
+                    ))
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
-                    if !coverURL.isEmpty || dvdBarcodeCoverReference != nil {
+                    if let selectedCover, let image = UIImage(data: selectedCover.data) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 84, height: 116)
+                        Text("Selected cover: check it matches your DVD. It will replace the URL above when saved.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if !coverURL.isEmpty {
                         CoverArtworkView(
-                            coverReference: dvdBarcodeCoverReference ?? coverURL,
+                            coverReference: coverURL,
                             width: 84,
                             height: 116
                         )
                     }
                     TextField("Notes", text: $notes, axis: .vertical)
                         .lineLimit(2...5)
+                }
+
+                if let suggestions = coverSuggestions, !suggestions.urls.isEmpty {
+                    Section("Suggested covers") {
+                        Text("Preview each image and choose the cover matching your DVD edition. Provider artwork may be incorrect.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(suggestions.urls.indices, id: \.self) { index in
+                            Button(AppLocalization.format("Preview cover %lld", Int64(index + 1))) {
+                                Task { await previewCover(suggestions, index: index) }
+                            }
+                            .disabled(isLoadingCover)
+                        }
+                        if isLoadingCover {
+                            ProgressView("Loading cover...")
+                        }
+                        if let preview = coverPreview, let image = UIImage(data: preview.data), let index = coverPreviewIndex {
+                            Text(AppLocalization.format("Cover %lld preview", Int64(index + 1)))
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 126, height: 174)
+                            Button("Use this cover") {
+                                selectedCover = preview
+                                coverStatus = AppLocalization.string("Cover selected. Save to keep it.")
+                            }
+                        }
+                        if !coverStatus.isEmpty {
+                            Text(coverStatus).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
                 Section("Progress and wishlist") {
@@ -219,7 +283,7 @@ struct AddDVDView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveMedia() }
-                        .disabled(isSearchingTitles || isLookingUpDVD || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSearchingTitles || isLookingUpDVD || isLoadingCover || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .alert("Unable to complete that action", isPresented: $showsError) {
@@ -295,8 +359,11 @@ struct AddDVDView: View {
            let edition = result.edition {
             notes = edition
         }
+        setCoverSuggestions(CoverSuggestions(titleResult: result))
         titleResults = []
-        titleSearchStatus = AppLocalization.string("Match selected. Verify the edition and all DVD details, then save.")
+        titleSearchStatus = result.artworkURLs.isEmpty
+            ? AppLocalization.string("No suggested cover was provided. Keep the current cover or enter a cover image URL.")
+            : AppLocalization.string("Match selected. Preview and choose a cover, then review the DVD details.")
     }
 
     @MainActor
@@ -320,6 +387,7 @@ struct AddDVDView: View {
 
         do {
             let product = try await lookupProduct(normalizedBarcode)
+            guard DVDLookupService.canonicalBarcode(barcode) == DVDLookupService.canonicalBarcode(normalizedBarcode) else { return }
             title = product.title
             if let foundYear = product.year { year = String(foundYear) }
             if let foundFormat = product.format { dvdFormat = foundFormat }
@@ -333,42 +401,16 @@ struct AddDVDView: View {
                 }
                 notes = details.joined(separator: "\n")
             }
-            var coverWarning: String?
-            switch try await CoverDownload.firstAvailable(from: product.artworkURLs, download: CoverImageStore.download) {
-            case let .downloaded(reference):
-                dvdBarcodeCoverReference = reference
-            case .missing:
-                coverWarning = AppLocalization.string("The product catalog did not provide a usable DVD cover.")
-            case let .failed(message):
-                coverWarning = message
+            let suggestions = CoverSuggestions(product: product)
+            setCoverSuggestions(suggestions)
+            dvdLookupStatus = try containsDVD(withBarcode: normalizedBarcode)
+                ? AppLocalization.string("This UPC/EAN is already in your library or wishlist. Review the details before saving another copy.")
+                : AppLocalization.string("Product found. Review the DVD details before saving.")
+            if suggestions.urls.isEmpty {
+                dvdLookupStatus += "\n" + AppLocalization.string("No suggested cover was provided. Keep the current cover or enter a cover image URL.")
+            } else {
+                dvdLookupStatus += "\n" + AppLocalization.string("Preview and choose a cover matching your DVD edition before saving.")
             }
-
-            if product.exactBarcodeMatch && product.resultCount == 1 {
-                if editingID != nil {
-                    dvdLookupStatus = try containsDVD(withBarcode: normalizedBarcode)
-                        ? AppLocalization.string("This UPC/EAN is already in your library or wishlist. Review the details before saving another copy.")
-                        : AppLocalization.string("Product found. Review the DVD details before saving.")
-                    appendCoverWarning(coverWarning)
-                } else if try containsDVD(withBarcode: normalizedBarcode) {
-                    dvdLookupStatus = AppLocalization.string(
-                        "This UPC/EAN is already in your library or wishlist. Review the details before saving another copy."
-                    )
-                    appendCoverWarning(coverWarning)
-                } else if coverWarning == nil {
-                    saveMedia()
-                } else {
-                    dvdLookupStatus = AppLocalization.string(
-                        "Product found. Review the DVD details before saving."
-                    )
-                    appendCoverWarning(coverWarning)
-                }
-                return
-            }
-
-            dvdLookupStatus = AppLocalization.string(
-                "The barcode result was not one exact product match. Review the details before saving."
-            )
-            appendCoverWarning(coverWarning)
         } catch is CancellationError {
             return
         } catch {
@@ -409,20 +451,69 @@ struct AddDVDView: View {
         }
     }
 
-    private func appendCoverWarning(_ warning: String?) {
-        guard let warning else { return }
-        dvdLookupStatus += "\n" + AppLocalization.format(
-            "DVD cover unavailable: %@ The current cover was kept.",
-            warning
-        )
+    private func setCoverSuggestions(_ suggestions: CoverSuggestions) {
+        suggestionGeneration = UUID()
+        suggestionTitle = title
+        suggestionBarcode = barcode
+        suggestionFormat = dvdFormat
+        suggestionYear = year
+        coverSuggestions = suggestions
+        coverPreview = nil
+        coverPreviewIndex = nil
+        coverStatus = ""
+    }
+
+    private func invalidateSuggestionsIfNeeded() {
+        guard coverSuggestions != nil,
+              title != suggestionTitle || barcode != suggestionBarcode ||
+              dvdFormat != suggestionFormat || year != suggestionYear else { return }
+        clearCoverSuggestions()
+    }
+
+    private func clearCoverSuggestions() {
+        suggestionGeneration = UUID()
+        coverSuggestions = nil
+        coverPreview = nil
+        coverPreviewIndex = nil
+        coverStatus = ""
+    }
+
+    @MainActor
+    private func previewCover(_ suggestions: CoverSuggestions, index: Int) async {
+        let generation = suggestionGeneration
+        isLoadingCover = true
+        coverPreview = nil
+        coverPreviewIndex = nil
+        coverStatus = ""
+        defer { isLoadingCover = false }
+        do {
+            let image = try await suggestions.preview(at: index, fetch: CoverImageStore.fetch)
+            guard generation == suggestionGeneration else { return }
+            coverPreview = image
+            coverPreviewIndex = index
+        } catch is CancellationError {
+            return
+        } catch {
+            guard generation == suggestionGeneration else { return }
+            coverStatus = AppLocalization.format("Cover preview failed: %@ Try another cover or enter a cover image URL.", error.localizedDescription)
+        }
     }
 
     @MainActor
     private func saveMedia() {
+        do {
+            if let selectedCover {
+                coverURL = try CoverImageStore.store(selectedCover)
+                self.selectedCover = nil
+            }
+        } catch {
+            showError(error.localizedDescription)
+            return
+        }
         let fields = DVDFields(
             title: title, director: director, barcode: barcode, dvdFormat: dvdFormat,
             runtimeMinutes: runtimeMinutes, genre: genre, notes: notes,
-            coverURL: dvdBarcodeCoverReference ?? coverURL, year: year,
+            coverURL: coverURL, year: year,
             isWatched: isWatched, isWishlisted: isWishlisted
         )
         do {

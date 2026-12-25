@@ -40,14 +40,14 @@ struct DVDRecordEditorTests {
         changed.dvdFormat = "Blu-ray"
         changed.runtimeMinutes = "120"
         changed.year = "2001"
-        changed.coverURL = "https://example.com/cover.jpg"
+        changed.coverURL = "local-cover:selected.jpg"
         changed.isWatched = true
         changed.isWishlisted = false
         try DVDRecordEditor.save(changed, original: baseline, editingID: id, container: container)
         let updated = try fetch(container)[0]
         precondition(updated.director == "Director" && updated.barcode == "012345678905")
         precondition(updated.dvdFormat == "Blu-ray" && updated.runtimeMinutes == 120 && updated.publishedYear == 2001)
-        precondition(updated.coverURL == "https://example.com/cover.jpg" && updated.isWatched == true && !updated.isWishlisted)
+        precondition(updated.coverURL == "local-cover:selected.jpg" && updated.isWatched == true && !updated.isWishlisted)
 
         changed.title = "  "
         do {
@@ -60,9 +60,12 @@ struct DVDRecordEditorTests {
             try DVDRecordEditor.save(baseline, original: baseline, editingID: UUID(), container: container)
             preconditionFailure("Missing DVD accepted")
         } catch DVDRecordEditorError.missingItem {}
-        try DVDRecordEditor.save(baseline, original: nil, editingID: nil, container: container)
+        var newDVD = baseline
+        newDVD.coverURL = "local-cover:selected.jpg"
+        try DVDRecordEditor.save(newDVD, original: nil, editingID: nil, container: container)
         let afterInsert = try fetch(container)
         precondition(afterInsert.count == 2)
+        precondition(afterInsert.filter { $0.coverURL == "local-cover:selected.jpg" }.count == 2)
         print("DVD editing tests passed")
     }
 
