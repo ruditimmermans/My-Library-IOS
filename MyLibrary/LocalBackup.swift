@@ -128,6 +128,10 @@ enum LocalBackup {
         try list(storage: .standard())
     }
 
+    static func delete(_ url: URL) throws {
+        try delete(url, storage: .standard())
+    }
+
     static func restore(container: ModelContainer, from: URL) throws -> Int {
         try restore(container: container, from: from, storage: .standard())
     }
@@ -208,6 +212,15 @@ enum LocalBackup {
         } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
             return []
         }
+    }
+
+    static func delete(_ url: URL, storage: Storage) throws {
+        guard let backup = try list(storage: storage).first(where: {
+            $0.standardizedFileURL == url.standardizedFileURL
+        }) else {
+            throw LocalBackupError.invalidBackup
+        }
+        try storage.remove(backup)
     }
 
     static func restore(container: ModelContainer, from url: URL, storage: Storage) throws -> Int {

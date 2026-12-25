@@ -15,6 +15,10 @@
 "No backups found." = "Geen reservekopieën gevonden.";
 "Restore backup?" = "Reservekopie terugzetten?";
 "Restore copies" = "Kopieën terugzetten";
+"Delete backup" = "Reservekopie verwijderen";
+"Delete backup?" = "Reservekopie verwijderen?";
+"Swipe left on a backup to delete it." = "Veeg naar links op een reservekopie om deze te verwijderen.";
+"Permanently delete %@? Your current library and other backups will not be affected." = "%@ definitief verwijderen? Je huidige bibliotheek en andere reservekopieën blijven behouden.";
 "Restore %@? Its DVDs will be added as copies. Existing DVDs and covers will not be replaced; duplicates may result." = "%@ terugzetten? De dvd's worden als kopieën toegevoegd. Bestaande dvd's en hoezen worden niet vervangen; er kunnen dubbele exemplaren ontstaan.";
 "Backup" = "Reservekopie";
 "Backup saved: %@" = "Reservekopie opgeslagen: %@";
