@@ -129,6 +129,10 @@
 "This suggested cover is no longer available." = "This suggested cover is no longer available.";
 "Selected cover: check it matches your DVD. It will replace the URL above when saved." = "Selected cover: check it matches your DVD. It will replace the URL above when saved.";
 "Choose cover from Photos" = "Choose cover from Photos";
+"Take cover photo" = "Take cover photo";
+"Camera access is denied. Allow it in Settings to take a cover photo." = "Camera access is denied. Allow it in Settings to take a cover photo.";
+"The camera is unavailable. Choose a cover from Photos instead." = "The camera is unavailable. Choose a cover from Photos instead.";
+"Could not use the cover photo: %@" = "Could not use the cover photo: %@";
 "Choose an image you have rights to use. Prime Video artwork is not imported automatically." = "Choose an image you have rights to use. Prime Video artwork is not imported automatically.";
 "Loading selected image..." = "Loading selected image...";
 "Remove cover" = "Remove cover";

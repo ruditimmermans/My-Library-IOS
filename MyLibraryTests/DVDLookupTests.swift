@@ -373,6 +373,11 @@ enum DVDLookupTests {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
         let atLimit = Data(repeating: 1, count: CoverImportPolicy.maximumImageBytes)
+        try CoverImportPolicy.validateSize(atLimit)
+        do {
+            try CoverImportPolicy.validateSize(atLimit + Data([1]))
+            preconditionFailure("An oversized camera image must be rejected")
+        } catch CoverImportError.tooLarge {}
         try atLimit.write(to: file)
         let loaded = try CoverImportPolicy.read(from: file)
         precondition(loaded == atLimit)
@@ -400,6 +405,8 @@ enum DVDLookupTests {
         precondition(stored == ["photo.jpg"] && persisted == "local-cover:photo.jpg" && removed.isEmpty)
         try CoverSaveTransaction.save(nil as String?, existing: "", store: store, remove: remove, persist: persist)
         precondition(persisted.isEmpty && stored == ["photo.jpg"])
+        try CoverSaveTransaction.save(nil as String?, existing: "old-cover", store: store, remove: remove, persist: persist)
+        precondition(persisted == "old-cover" && stored == ["photo.jpg"] && removed.isEmpty)
 
         do {
             try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: store, remove: remove) { _ in
