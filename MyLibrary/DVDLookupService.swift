@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(UIKit)
+import CoreTransferable
+import ImageIO
+import UniformTypeIdentifiers
+#endif
 #if canImport(Security)
 import Security
 #endif
@@ -15,6 +20,89 @@ struct DVDBarcodeProduct {
     var format: String? = nil
     var edition: String? = nil
     var imdbID: String? = nil
+}
+
+struct CoverSuggestions {
+    let urls: [String]
+
+    init(product: DVDBarcodeProduct) {
+        urls = product.exactBarcodeMatch && product.resultCount == 1
+            ? CoverURLPolicy.candidates(from: product.artworkURLs) : []
+    }
+
+    init(titleResult: DVDTitleResult) {
+        urls = CoverURLPolicy.candidates(from: titleResult.artworkURLs)
+    }
+
+    func preview<T>(at index: Int, fetch: (String) async throws -> T) async throws -> T {
+        guard urls.indices.contains(index) else { throw CoverSuggestionError.invalidSelection }
+        return try await fetch(urls[index])
+    }
+}
+
+enum CoverSuggestionError: LocalizedError {
+    case invalidSelection
+
+    var errorDescription: String? {
+        AppLocalization.string("This suggested cover is no longer available.")
+    }
+}
+
+enum CoverImportError: LocalizedError {
+    case tooLarge
+
+    var errorDescription: String? {
+        AppLocalization.string("The DVD cover image is too large to save.")
+    }
+}
+
+enum CoverImportPolicy {
+    static let maximumImageBytes = 10 * 1024 * 1024
+
+    static func read(from url: URL) throws -> Data {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { file.closeFile() }
+        var data = Data()
+        while let chunk = try file.read(upToCount: min(65_536, maximumImageBytes + 1 - data.count)),
+              !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maximumImageBytes else { throw CoverImportError.tooLarge }
+        }
+        return data
+    }
+}
+
+enum CoverSaveError: LocalizedError {
+    case cleanupFailed(save: String, cleanup: String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .cleanupFailed(save, cleanup):
+            AppLocalization.format("Save failed: %@ The new cover could not be removed: %@", save, cleanup)
+        }
+    }
+}
+
+enum CoverSaveTransaction {
+    static func save<Image>(_ image: Image?, existing: String,
+                            store: (Image) throws -> String,
+                            remove: (String) throws -> Void,
+                            persist: (String) throws -> Void) throws {
+        let newReference = try image.map(store)
+        do {
+            try persist(newReference ?? existing)
+        } catch {
+            if let newReference {
+                do {
+                    try remove(newReference)
+                } catch let cleanupError {
+                    throw CoverSaveError.cleanupFailed(save: error.localizedDescription,
+                                                       cleanup: cleanupError.localizedDescription)
+                }
+            }
+            throw error
+        }
+    }
 }
 
 enum CoverURLPolicy {
@@ -51,33 +139,6 @@ enum CoverURLPolicy {
     }
 }
 
-enum CoverDownloadResult: Equatable {
-    case downloaded(String)
-    case missing
-    case failed(String)
-}
-
-enum CoverDownload {
-    static func firstAvailable(
-        from urls: [String],
-        download: (String) async throws -> String
-    ) async throws -> CoverDownloadResult {
-        guard !urls.isEmpty else { return .missing }
-        var lastError = ""
-        for url in urls {
-            try Task.checkCancellation()
-            do {
-                return .downloaded(try await download(url))
-            } catch {
-                try Task.checkCancellation()
-                if error is CancellationError { throw error }
-                lastError = error.localizedDescription
-            }
-        }
-        return .failed(lastError)
-    }
-}
-
 #if canImport(UIKit)
 enum CoverImageError: LocalizedError {
     case invalidURL
@@ -87,6 +148,8 @@ enum CoverImageError: LocalizedError {
     case unsupportedImage
     case invalidImage
     case storageFailure
+    case invalidSelectedImage
+    case unsupportedSelectedImage
 
     var errorDescription: String? {
         switch self {
@@ -104,16 +167,42 @@ enum CoverImageError: LocalizedError {
             AppLocalization.string("The downloaded DVD cover is not a valid image.")
         case .storageFailure:
             AppLocalization.string("The DVD cover could not be saved on this device.")
+        case .invalidSelectedImage:
+            AppLocalization.string("The selected file is not a valid image.")
+        case .unsupportedSelectedImage:
+            AppLocalization.string("The selected image format is not supported.")
         }
     }
 }
 
 enum CoverImageStore {
+    struct DownloadedImage: Transferable {
+        let data: Data
+        let fileExtension: String
+
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(importedContentType: .image) { received in
+                let data = try CoverImportPolicy.read(from: received.file)
+                guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let identifier = CGImageSourceGetType(source),
+                      UIImage(data: data) != nil else {
+                    throw CoverImageError.invalidSelectedImage
+                }
+                guard let type = UTType(identifier as String),
+                      let mime = type.preferredMIMEType,
+                      let ext = CoverImageStore.supportedExtension(for: mime) else {
+                    throw CoverImageError.unsupportedSelectedImage
+                }
+                return DownloadedImage(data: data, fileExtension: ext)
+            }
+        }
+    }
+
     private static let referencePrefix = "local-cover:"
-    private static let maximumImageBytes = 10 * 1024 * 1024
+    private static let maximumImageBytes = CoverImportPolicy.maximumImageBytes
     private static let supportedExtensions = ["jpg", "png", "gif", "webp", "heic", "heif", "tiff"]
 
-    static func download(from rawURL: String) async throws -> String {
+    static func fetch(from rawURL: String) async throws -> DownloadedImage {
         guard let url = CoverURLPolicy.secureRemoteURL(from: rawURL) else {
             throw CoverImageError.invalidURL
         }
@@ -150,6 +239,10 @@ enum CoverImageStore {
         guard UIImage(data: data) != nil else {
             throw CoverImageError.invalidImage
         }
+        return DownloadedImage(data: data, fileExtension: fileExtension)
+    }
+
+    static func store(_ image: DownloadedImage) throws -> String {
         guard let applicationSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
@@ -160,8 +253,8 @@ enum CoverImageStore {
         let directory = applicationSupport.appendingPathComponent("CoverImages", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let fileName = "\(UUID().uuidString).\(fileExtension)"
-            try data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
+            let fileName = "\(UUID().uuidString).\(image.fileExtension)"
+            try image.data.write(to: directory.appendingPathComponent(fileName), options: .atomic)
             return referencePrefix + fileName
         } catch {
             throw CoverImageError.storageFailure
@@ -184,6 +277,18 @@ enum CoverImageStore {
             .path)
     }
 
+    static func remove(_ reference: String) throws {
+        guard reference.hasPrefix(referencePrefix) else { throw CoverImageError.storageFailure }
+        let fileName = String(reference.dropFirst(referencePrefix.count))
+        guard isSafeFileName(fileName),
+              let applicationSupport = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+              ).first else { throw CoverImageError.storageFailure }
+        try FileManager.default.removeItem(at: applicationSupport
+            .appendingPathComponent("CoverImages", isDirectory: true)
+            .appendingPathComponent(fileName))
+    }
+
     static func remoteURL(from reference: String) -> URL? {
         guard !reference.hasPrefix(referencePrefix) else { return nil }
         return CoverURLPolicy.secureRemoteURL(from: reference)
@@ -199,7 +304,7 @@ enum CoverImageStore {
         return supportedExtensions.contains(fileExtension)
     }
 
-    private static func supportedExtension(for mimeType: String) -> String? {
+    static func supportedExtension(for mimeType: String) -> String? {
         switch mimeType {
         case "image/jpeg": "jpg"
         case "image/png": "png"
@@ -360,9 +465,12 @@ struct DVDLookupService {
             throw DVDLookupError.invalidResponse
         }
         let resultCount = max(products.count, barcodeResponse.total ?? products.count)
-        let exactBarcodeMatch = resultCount == 1 && [product.upc, product.ean, product.gtin]
-            .compactMap { $0 }
-            .contains { Self.canonicalBarcode($0) == Self.canonicalBarcode(originalCode) }
+        let identifiers = [product.upc, product.ean, product.gtin].compactMap { $0 }
+        let exactBarcodeMatch = resultCount == 1 && !identifiers.isEmpty
+            && identifiers.allSatisfy {
+                guard let identifier = Self.canonicalBarcode($0) else { return false }
+                return identifier == Self.canonicalBarcode(originalCode)
+            }
         return DVDBarcodeProduct(
             title: product.title,
             artworkURLs: CoverURLPolicy.candidates(from: product.images ?? []),
@@ -534,7 +642,8 @@ struct UPCMDBService {
                   record.type == nil || record.type?.lowercased() == "movie",
                   record.mediaType == nil || record.mediaType?.lowercased() == "movie" else { return nil }
             return DVDTitleResult(title: title, year: record.year, format: record.format,
-                                  edition: record.specialFeatures)
+                                  edition: record.specialFeatures,
+                                  artworkURLs: CoverURLPolicy.candidates(from: record.images ?? []))
         }
     }
 
@@ -589,6 +698,7 @@ struct DVDTitleResult {
     let year: Int?
     let format: String?
     let edition: String?
+    let artworkURLs: [String]
 }
 
 enum PrimeVideoTitleSearch {

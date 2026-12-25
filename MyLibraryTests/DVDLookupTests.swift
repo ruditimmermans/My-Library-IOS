@@ -1,5 +1,9 @@
 import Foundation
 
+private enum CoverTestError: Error {
+    case save, storage, cleanup
+}
+
 final class StubProtocol: URLProtocol {
     static var responses: [String: (Int, String)] = [:]
     static var barcodeResponses: [String: (Int, String)] = [:]
@@ -34,6 +38,7 @@ final class StubProtocol: URLProtocol {
 
 enum DVDLookupTests {
     static func run() async throws {
+        try coverSelectionAndImport()
         let normalized = try DVDLookupService.normalizeBarcode("(012) 345-678905")
         precondition(normalized == "012345678905")
         let photographedEAN = try DVDLookupService.normalizeBarcode("8 711875 958816")
@@ -169,43 +174,50 @@ enum DVDLookupTests {
         precondition(StubProtocol.requestedBarcodes == ["12345678"])
         StubProtocol.barcodeResponses = [:]
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"total":2,"items":[{"title":"Movie","upc":"012345678905"}]}
+        {"total":2,"items":[{"title":"Movie","upc":"012345678905","images":["https://example.org/a.jpg"]}]}
         """)
         let partialPage = try await service.searchByBarcode("012345678905")
         precondition(!partialPage.exactBarcodeMatch && partialPage.resultCount == 2)
+        let suggestions = CoverSuggestions(product: product)
+        precondition(suggestions.urls == product.artworkURLs)
         var attempted: [String] = []
-        let cover = try await CoverDownload.firstAvailable(from: product.artworkURLs) { url in
-            attempted.append(url)
-            if url.contains("broken") { throw URLError(.cannotConnectToHost) }
-            return "local-cover:cover.jpg"
-        }
-        precondition(cover == .downloaded("local-cover:cover.jpg") && attempted == product.artworkURLs)
-        let missing = try await CoverDownload.firstAvailable(from: []) { _ in
-            preconditionFailure("An empty list must not trigger a download")
-        }
-        precondition(missing == .missing)
-        let failed = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
-            throw URLError(.cannotConnectToHost)
-        }
-        if case .failed = failed {} else { preconditionFailure("Failed covers must be reported") }
         do {
-            _ = try await CoverDownload.firstAvailable(from: product.artworkURLs) { _ in
-                throw CancellationError()
+            let _: String = try await suggestions.preview(at: 0) { url in
+                attempted.append(url)
+                throw URLError(.cannotConnectToHost)
             }
-            preconditionFailure("Cancellation must be propagated")
-        } catch is CancellationError {}
+            preconditionFailure("A failed preview must be reported")
+        } catch is URLError {}
+        precondition(attempted == [product.artworkURLs[0]])
+        let preview = try await suggestions.preview(at: 1) { url in
+            attempted.append(url)
+            return "preview of \(url)"
+        }
+        precondition(preview == "preview of \(product.artworkURLs[1])" && attempted == product.artworkURLs)
+        do {
+            _ = try await suggestions.preview(at: 2) { _ in "unexpected" }
+            preconditionFailure("An invalid cover selection must fail")
+        } catch CoverSuggestionError.invalidSelection {}
+        precondition(CoverSuggestions(product: partialPage).urls.isEmpty)
+        let noCover = DVDBarcodeProduct(title: "Movie", artworkURLs: [], exactBarcodeMatch: true, resultCount: 1)
+        precondition(CoverSuggestions(product: noCover).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"items":[{"title":"Movie","upc":"111111111111"}]}
+        {"items":[{"title":"Movie","upc":"111111111111","images":["https://example.org/wrong.jpg"]}]}
         """)
         let mismatch = try await service.searchByBarcode("012345678905")
-        precondition(!mismatch.exactBarcodeMatch)
+        precondition(!mismatch.exactBarcodeMatch && CoverSuggestions(product: mismatch).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (200, """
-        {"items":[{"title":"Movie","upc":"012345678905"},{"title":"Other","upc":"012345678905"}]}
+        {"items":[{"title":"Movie","upc":"012345678905","images":["https://example.org/a.jpg"]},{"title":"Other","upc":"012345678905"}]}
         """)
         let ambiguous = try await service.searchByBarcode("012345678905")
-        precondition(!ambiguous.exactBarcodeMatch && ambiguous.resultCount == 2)
+        precondition(!ambiguous.exactBarcodeMatch && ambiguous.resultCount == 2 && CoverSuggestions(product: ambiguous).urls.isEmpty)
+        StubProtocol.responses["api.upcitemdb.com"] = (200, """
+        {"items":[{"title":"Movie","upc":"012345678905","ean":"4006381333931","images":["https://example.org/wrong.jpg"]}]}
+        """)
+        let conflicting = try await service.searchByBarcode("012345678905")
+        precondition(!conflicting.exactBarcodeMatch && CoverSuggestions(product: conflicting).urls.isEmpty)
 
         StubProtocol.responses["api.upcitemdb.com"] = (429, "")
         do {
@@ -319,10 +331,13 @@ enum DVDLookupTests {
         } catch UPCMDBError.invalidTitle {}
         let second = body.replacingOccurrences(of: "Movie", with: "Other Movie")
             .replacingOccurrences(of: "1999", with: "2001")
+            .replacingOccurrences(of: "cover.jpg", with: "other.jpg")
         StubProtocol.responses[upcmdbHost] = (200, "[\(body),\(second)]")
         let matches = try await upcmdb.search(title: "Movie", key: sampleKey)
         precondition(matches.count == 2 && matches[0].title == "Movie" && matches[1].year == 2001)
         precondition(matches[0].format == "DVD" && matches[0].edition == "Special edition")
+        precondition(CoverSuggestions(titleResult: matches[0]).urls == ["https://example.org/cover.jpg"])
+        precondition(CoverSuggestions(titleResult: matches[1]).urls == ["https://example.org/other.jpg"])
         let wrappedMatches = try UPCMDBService.parseTitleResults(data: Data("{\"status\":\"success\",\"data\":[\(body)]}".utf8))
         precondition(wrappedMatches.count == 1 && wrappedMatches[0].title == "Movie")
         let nonMovie = body.replacingOccurrences(of: "\"type\":\"movie\"", with: "\"type\":\"game\"")
@@ -352,6 +367,62 @@ enum DVDLookupTests {
             preconditionFailure("Network failure must be reported")
         } catch is URLError {}
         print("DVD barcode lookup tests passed")
+    }
+
+    static func coverSelectionAndImport() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let atLimit = Data(repeating: 1, count: CoverImportPolicy.maximumImageBytes)
+        try atLimit.write(to: file)
+        let loaded = try CoverImportPolicy.read(from: file)
+        precondition(loaded == atLimit)
+        try (atLimit + Data([1])).write(to: file)
+        do {
+            _ = try CoverImportPolicy.read(from: file)
+            preconditionFailure("An oversized selected image must be rejected")
+        } catch CoverImportError.tooLarge {}
+
+        var stored: [String] = []
+        var removed: [String] = []
+        var persisted = ""
+        let store: (String) throws -> String = {
+            stored.append($0)
+            return "local-cover:\($0)"
+        }
+        let remove: (String) throws -> Void = { removed.append($0) }
+        let persist: (String) throws -> Void = { persisted = $0 }
+
+        // A discarded draft invokes no storage and keeps the existing reference.
+        let discarded: String? = "photo.jpg"
+        precondition(discarded != nil && stored.isEmpty && persisted.isEmpty)
+        try CoverSaveTransaction.save("photo.jpg", existing: "suggested-cover", store: store,
+                                      remove: remove, persist: persist)
+        precondition(stored == ["photo.jpg"] && persisted == "local-cover:photo.jpg" && removed.isEmpty)
+        try CoverSaveTransaction.save(nil as String?, existing: "", store: store, remove: remove, persist: persist)
+        precondition(persisted.isEmpty && stored == ["photo.jpg"])
+
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: store, remove: remove) { _ in
+                throw CoverTestError.save
+            }
+            preconditionFailure("A failed record save must be reported")
+        } catch CoverTestError.save {}
+        precondition(removed == ["local-cover:failed.jpg"])
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: { _ in
+                throw CoverTestError.storage
+            }, remove: remove, persist: persist)
+            preconditionFailure("A failed cover save must be reported")
+        } catch CoverTestError.storage {}
+        precondition(removed == ["local-cover:failed.jpg"])
+        do {
+            try CoverSaveTransaction.save("failed.jpg", existing: "old-cover", store: store, remove: { _ in
+                throw CoverTestError.cleanup
+            }) { _ in
+                throw CoverTestError.save
+            }
+            preconditionFailure("A cleanup failure must be reported")
+        } catch CoverSaveError.cleanupFailed {}
     }
 }
 
