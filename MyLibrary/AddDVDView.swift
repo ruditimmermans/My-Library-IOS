@@ -600,92 +600,6 @@ struct AddDVDView: View {
                 try DVDRecordEditor.save(fields, original: originalFields, editingID: editingID,
                                          container: modelContext.container)
             }
-
-            private struct CoverCameraScreen: View {
-                let onCancel: () -> Void
-                let onResult: (Result<UIImage, CoverImageError>) -> Void
-                @State private var readiness: ScannerReadiness?
-
-                var body: some View {
-                    Group {
-                        if readiness == .ready {
-                            CoverCameraPicker(onCancel: onCancel, onResult: onResult)
-                                .ignoresSafeArea()
-                        } else {
-                            NavigationStack {
-                                Group {
-                                    if let readiness {
-                                        Text(AppLocalization.string(readiness == .denied
-                                             ? "Camera access is denied. Allow it in Settings to take a cover photo."
-                                             : "The camera is unavailable. Choose a cover from Photos instead."))
-                                            .multilineTextAlignment(.center)
-                                            .padding()
-                                    } else {
-                                        ProgressView()
-                                    }
-                                }
-                                .navigationTitle("Take cover photo")
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar {
-                                    ToolbarItem(placement: .cancellationAction) {
-                                        Button("Cancel", action: onCancel)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .task {
-                        let result = await ScannerReadiness.check(
-                            supported: UIImagePickerController.isSourceTypeAvailable(.camera),
-                            requestAccess: { await AVCaptureDevice.requestAccess(for: .video) },
-                            available: { UIImagePickerController.isSourceTypeAvailable(.camera) }
-                        )
-                        guard !Task.isCancelled else { return }
-                        readiness = result
-                    }
-                }
-            }
-
-            private struct CoverCameraPicker: UIViewControllerRepresentable {
-                let onCancel: () -> Void
-                let onResult: (Result<UIImage, CoverImageError>) -> Void
-
-                func makeCoordinator() -> Coordinator {
-                    Coordinator(onCancel: onCancel, onResult: onResult)
-                }
-
-                func makeUIViewController(context: Context) -> UIImagePickerController {
-                    let picker = UIImagePickerController()
-                    picker.sourceType = .camera
-                    picker.delegate = context.coordinator
-                    return picker
-                }
-
-                func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-
-                final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-                    let onCancel: () -> Void
-                    let onResult: (Result<UIImage, CoverImageError>) -> Void
-
-                    init(onCancel: @escaping () -> Void, onResult: @escaping (Result<UIImage, CoverImageError>) -> Void) {
-                        self.onCancel = onCancel
-                        self.onResult = onResult
-                    }
-
-                    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-                        onCancel()
-                    }
-
-                    func imagePickerController(_ picker: UIImagePickerController,
-                                               didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-                        guard let image = info[.originalImage] as? UIImage else {
-                            onResult(.failure(.invalidSelectedImage))
-                            return
-                        }
-                        onResult(.success(image))
-                    }
-                }
-            }
             dismiss()
         } catch {
             showError(error.localizedDescription)
@@ -695,5 +609,91 @@ struct AddDVDView: View {
     private func showError(_ message: String) {
         errorMessage = message
         showsError = true
+    }
+}
+
+private struct CoverCameraScreen: View {
+    let onCancel: () -> Void
+    let onResult: (Result<UIImage, CoverImageError>) -> Void
+    @State private var readiness: ScannerReadiness?
+
+    var body: some View {
+        Group {
+            if readiness == .ready {
+                CoverCameraPicker(onCancel: onCancel, onResult: onResult)
+                    .ignoresSafeArea()
+            } else {
+                NavigationStack {
+                    Group {
+                        if let readiness {
+                            Text(AppLocalization.string(readiness == .denied
+                                 ? "Camera access is denied. Allow it in Settings to take a cover photo."
+                                 : "The camera is unavailable. Choose a cover from Photos instead."))
+                                .multilineTextAlignment(.center)
+                                .padding()
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .navigationTitle("Take cover photo")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel", action: onCancel)
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            let result = await ScannerReadiness.check(
+                supported: UIImagePickerController.isSourceTypeAvailable(.camera),
+                requestAccess: { await AVCaptureDevice.requestAccess(for: .video) },
+                available: { UIImagePickerController.isSourceTypeAvailable(.camera) }
+            )
+            guard !Task.isCancelled else { return }
+            readiness = result
+        }
+    }
+}
+
+private struct CoverCameraPicker: UIViewControllerRepresentable {
+    let onCancel: () -> Void
+    let onResult: (Result<UIImage, CoverImageError>) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCancel: onCancel, onResult: onResult)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onCancel: () -> Void
+        let onResult: (Result<UIImage, CoverImageError>) -> Void
+
+        init(onCancel: @escaping () -> Void, onResult: @escaping (Result<UIImage, CoverImageError>) -> Void) {
+            self.onCancel = onCancel
+            self.onResult = onResult
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            guard let image = info[.originalImage] as? UIImage else {
+                onResult(.failure(.invalidSelectedImage))
+                return
+            }
+            onResult(.success(image))
+        }
     }
 }
