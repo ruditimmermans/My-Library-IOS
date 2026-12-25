@@ -10,6 +10,7 @@ My Library is a free, ad-free iOS app for keeping a personal DVD collection and 
 - Optionally open a Prime Video web search for the title; results are not imported.
 - Add DVDs manually when a catalog has no match.
 - Preview and choose suggested cover artwork, take a cover photo, select an image from Photos, or enter an image URL; provider images can be incorrect. Use images you have rights to use; Prime Video artwork is not imported automatically.
+- Tap a loaded cover in the collection to view it larger, then pinch or use the zoom controls to inspect it.
 - Save DVD artwork, director, format, runtime, release year, genre, and notes.
 - Search and sort the collection, mark DVDs as watched, and keep a wishlist.
 - Review collection, watched, wishlist, and genre statistics.

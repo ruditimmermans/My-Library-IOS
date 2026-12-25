@@ -130,6 +130,13 @@
 "Selected cover: check it matches your DVD. It will replace the URL above when saved." = "Selected cover: check it matches your DVD. It will replace the URL above when saved.";
 "Choose cover from Photos" = "Choose cover from Photos";
 "Take cover photo" = "Take cover photo";
+"View cover for %@" = "View cover for %@";
+"Open the cover image" = "Open the cover image";
+"Edit DVD: %@" = "Edit DVD: %@";
+"Cover for %@" = "Cover for %@";
+"Pinch to zoom and drag to move the cover." = "Pinch to zoom and drag to move the cover.";
+"Zoom in" = "Zoom in";
+"Zoom out" = "Zoom out";
 "Camera access is denied. Allow it in Settings to take a cover photo." = "Camera access is denied. Allow it in Settings to take a cover photo.";
 "The camera is unavailable. Choose a cover from Photos instead." = "The camera is unavailable. Choose a cover from Photos instead.";
 "Could not use the cover photo: %@" = "Could not use the cover photo: %@";
