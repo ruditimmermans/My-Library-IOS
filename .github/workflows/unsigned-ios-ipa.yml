@@ -43,6 +43,14 @@ jobs:
             -o "$RUNNER_TEMP/dvd-csv-tests"
           "$RUNNER_TEMP/dvd-csv-tests"
 
+      - name: Test DVD editing
+        run: |
+          swiftc -parse-as-library -D CSV_TESTS -target "$(uname -m)-apple-macosx14.0" \
+            MyLibrary/MyLibraryApp.swift MyLibrary/DVDRecordEditor.swift \
+            MyLibrary/Localization.swift MyLibraryTests/DVDRecordEditorTests.swift \
+            -o "$RUNNER_TEMP/dvd-edit-tests"
+          "$RUNNER_TEMP/dvd-edit-tests"
+
       - name: Restore Xcode build data cache
         uses: actions/cache@v6
         with:

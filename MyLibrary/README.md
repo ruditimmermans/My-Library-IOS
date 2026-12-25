@@ -9,6 +9,7 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 - An exact single product match is added automatically only when its barcode is not already in the collection or wishlist and usable artwork is downloaded. Duplicate barcodes and missing artwork require review; ambiguous matches and lookup failures leave manual entry available.
 - Store the director, disc format, runtime, genre, release year, notes, and cover artwork.
 - Search and sort the collection, keep a wishlist, and mark DVDs as watched.
+- Tap a DVD's details, or touch and hold its row and choose **Edit DVD**, to edit it in the collection or wishlist. Changes are saved only when you tap Save.
 - View collection, wishlist, watched, and genre statistics.
 - Import and export a DVD-only CSV.
 - View the app name, version, and GNU General Public License notice on the About screen.

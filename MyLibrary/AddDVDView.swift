@@ -6,6 +6,8 @@ struct AddDVDView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
 
+    private let editingID: UUID?
+    private let originalFields: DVDFields?
     @State private var dvdBarcodeCoverReference: String?
     @State private var dvdLookupStatus = ""
     @State private var title = ""
@@ -29,8 +31,27 @@ struct AddDVDView: View {
     @State private var showsError = false
 
     init(entry: AddDVDEntry = .manual, initiallyWishlisted: Bool = false) {
+        editingID = nil
+        originalFields = nil
         _activeScanner = State(initialValue: entry.scanner)
         _isWishlisted = State(initialValue: initiallyWishlisted)
+    }
+
+    init(editing item: Book) {
+        let fields = DVDFields(item: item)
+        editingID = item.id
+        originalFields = fields
+        _title = State(initialValue: fields.title)
+        _director = State(initialValue: fields.director)
+        _barcode = State(initialValue: fields.barcode)
+        _dvdFormat = State(initialValue: fields.dvdFormat)
+        _runtimeMinutes = State(initialValue: fields.runtimeMinutes)
+        _genre = State(initialValue: fields.genre)
+        _notes = State(initialValue: fields.notes)
+        _coverURL = State(initialValue: fields.coverURL)
+        _year = State(initialValue: fields.year)
+        _isWatched = State(initialValue: fields.isWatched)
+        _isWishlisted = State(initialValue: fields.isWishlisted)
     }
 
     var body: some View {
@@ -156,6 +177,9 @@ struct AddDVDView: View {
 
                     TextField("Director", text: $director)
                     Picker("Disc format", selection: $dvdFormat) {
+                        if !["DVD", "Blu-ray", "4K UHD"].contains(dvdFormat) {
+                            Text(dvdFormat).tag(dvdFormat)
+                        }
                         Text("DVD").tag("DVD")
                         Text("Blu-ray").tag("Blu-ray")
                         Text("4K UHD").tag("4K UHD")
@@ -187,7 +211,7 @@ struct AddDVDView: View {
                     }
                 }
             }
-            .navigationTitle("Add to collection")
+            .navigationTitle(Text(LocalizedStringKey(editingID == nil ? "Add to collection" : "Edit DVD")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -198,7 +222,7 @@ struct AddDVDView: View {
                         .disabled(isSearchingTitles || isLookingUpDVD || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            .alert("Unable to find or scan this item", isPresented: $showsError) {
+            .alert("Unable to complete that action", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage)
@@ -320,7 +344,12 @@ struct AddDVDView: View {
             }
 
             if product.exactBarcodeMatch && product.resultCount == 1 {
-                if try containsDVD(withBarcode: normalizedBarcode) {
+                if editingID != nil {
+                    dvdLookupStatus = try containsDVD(withBarcode: normalizedBarcode)
+                        ? AppLocalization.string("This UPC/EAN is already in your library or wishlist. Review the details before saving another copy.")
+                        : AppLocalization.string("Product found. Review the DVD details before saving.")
+                    appendCoverWarning(coverWarning)
+                } else if try containsDVD(withBarcode: normalizedBarcode) {
                     dvdLookupStatus = AppLocalization.string(
                         "This UPC/EAN is already in your library or wishlist. Review the details before saving another copy."
                     )
@@ -373,7 +402,7 @@ struct AddDVDView: View {
     private func containsDVD(withBarcode barcode: String) throws -> Bool {
         guard let canonicalBarcode = DVDLookupService.canonicalBarcode(barcode) else { return false }
         return try modelContext.fetch(FetchDescriptor<Book>()).contains { item in
-            guard item.mediaType == .dvd, let existingBarcode = item.barcode else {
+            guard item.id != editingID, item.mediaType == .dvd, let existingBarcode = item.barcode else {
                 return false
             }
             return DVDLookupService.canonicalBarcode(existingBarcode) == canonicalBarcode
@@ -388,24 +417,21 @@ struct AddDVDView: View {
         )
     }
 
+    @MainActor
     private func saveMedia() {
-        let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanedTitle.isEmpty else { return }
-        modelContext.insert(Book(
-            title: cleanedTitle,
-            mediaType: .dvd,
-            director: director.trimmingCharacters(in: .whitespacesAndNewlines),
-            barcode: barcode.trimmingCharacters(in: .whitespacesAndNewlines),
-            dvdFormat: dvdFormat,
-            runtimeMinutes: Int(runtimeMinutes),
-            genre: genre.trimmingCharacters(in: .whitespacesAndNewlines),
-            notes: notes,
-            coverURL: dvdBarcodeCoverReference ?? coverURL.trimmingCharacters(in: .whitespacesAndNewlines),
-            publishedYear: Int(year),
-            isWatched: !isWishlisted && isWatched,
-            isWishlisted: isWishlisted
-        ))
-        dismiss()
+        let fields = DVDFields(
+            title: title, director: director, barcode: barcode, dvdFormat: dvdFormat,
+            runtimeMinutes: runtimeMinutes, genre: genre, notes: notes,
+            coverURL: dvdBarcodeCoverReference ?? coverURL, year: year,
+            isWatched: isWatched, isWishlisted: isWishlisted
+        )
+        do {
+            try DVDRecordEditor.save(fields, original: originalFields, editingID: editingID,
+                                     container: modelContext.container)
+            dismiss()
+        } catch {
+            showError(error.localizedDescription)
+        }
     }
 
     private func showError(_ message: String) {

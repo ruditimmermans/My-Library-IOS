@@ -164,6 +164,7 @@ struct CatalogView: View {
     @State private var searchText = ""
     @State private var sort = MediaSort.title
     @State private var addEntry: AddDVDEntry?
+    @State private var editingItem: Book?
     @State private var isImporting = false
     @State private var isExporting = false
     @State private var exportDocument: LibraryCSVDocument?
@@ -211,7 +212,7 @@ struct CatalogView: View {
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(visibleItems) { item in
-                        MediaRow(item: item)
+                        MediaRow(item: item, onEdit: { editingItem = item })
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 if !item.isWishlisted {
                                     Button {
@@ -224,6 +225,11 @@ struct CatalogView: View {
                                 }
                             }
                             .contextMenu {
+                                Button {
+                                    editingItem = item
+                                } label: {
+                                    Label("Edit DVD", systemImage: "pencil")
+                                }
                                 if !item.isWishlisted {
                                     Button {
                                         item.isWatched = !(item.isWatched ?? false)
@@ -288,6 +294,9 @@ struct CatalogView: View {
                     entry: entry,
                     initiallyWishlisted: isWishlist
                 )
+            }
+            .sheet(item: $editingItem) { item in
+                AddDVDView(editing: item)
             }
             .fileImporter(
                 isPresented: $isImporting,
@@ -370,45 +379,51 @@ struct CatalogView: View {
 
 private struct MediaRow: View {
     @Bindable var item: Book
+    let onEdit: () -> Void
 
     var body: some View {
         HStack(spacing: 14) {
-            CoverArtworkView(
-                coverReference: item.coverURL,
-                width: 42,
-                height: 58,
-                placeholderSymbol: item.isWishlisted ? "heart" : "film"
-            )
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(.headline)
-                    .lineLimit(2)
-                if !creator.isEmpty {
-                    Text(creator)
-                        .font(.subheadline)
+            Button(action: onEdit) {
+                HStack(spacing: 14) {
+                    CoverArtworkView(
+                        coverReference: item.coverURL,
+                        width: 42,
+                        height: 58,
+                        placeholderSymbol: item.isWishlisted ? "heart" : "film"
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(.headline)
+                            .lineLimit(2)
+                        if !creator.isEmpty {
+                            Text(creator)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        HStack(spacing: 8) {
+                            if !item.genre.isEmpty {
+                                Text(item.genre)
+                            }
+                            if let year = item.publishedYear {
+                                Text(String(year))
+                            }
+                            if let minutes = item.runtimeMinutes {
+                                Text(AppLocalization.format("%lld min", Int64(minutes)))
+                            }
+                            if let format = item.dvdFormat {
+                                Text(format)
+                            }
+                        }
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                 }
-                HStack(spacing: 8) {
-                    if !item.genre.isEmpty {
-                        Text(item.genre)
-                    }
-                    if let year = item.publishedYear {
-                        Text(String(year))
-                    }
-                    if let minutes = item.runtimeMinutes {
-                        Text(AppLocalization.format("%lld min", Int64(minutes)))
-                    }
-                    if let format = item.dvdFormat {
-                        Text(format)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
-
-            Spacer(minLength: 4)
+            .buttonStyle(.plain)
+            .accessibilityHint("Edit DVD details")
 
             if item.isWishlisted {
                 Button {
