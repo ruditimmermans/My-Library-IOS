@@ -13,6 +13,7 @@ My Library is a free, ad-free, local-first SwiftUI app for DVD collections on iO
 - Tap a DVD's details, or touch and hold its row and choose **Edit DVD**, to edit it in the collection or wishlist. Changes are saved only when you tap Save.
 - View collection, wishlist, watched, and genre statistics.
 - Import and export a DVD-only CSV.
+- Create local DVD backups, including saved cover images, and restore them as copies.
 - View the app name, version, and GNU General Public License notice on the About screen.
 - Use the DVD-disc app icon.
 
@@ -25,6 +26,14 @@ The optional **Search Prime Video** button sends the entered title to Prime Vide
 To mark a DVD watched or unwatched, swipe right on its collection row or touch and hold the row. When scanning, show the entire barcode in good light; move closer or pinch to zoom if necessary. The camera controls focus and exposure automatically.
 
 ## Data and compatibility
+
+The **Backups** tab saves DVD records and locally stored cover photos in `On My iPhone > My Library > Backups` in the Files app. API keys and other Keychain credentials are not included. Tap **Back up now** to create a manual snapshot, or select a snapshot and confirm **Restore copies** to add its DVDs without replacing existing records. Restoring the same backup more than once creates duplicates. Legacy non-DVD records are not included.
+
+The app also attempts automatic snapshots after saved changes while it is active and when it opens. It keeps up to five automatic snapshots; manually created snapshots are not automatically removed. iOS may suspend or terminate the app, so background or immediate backups are not guaranteed. The Backups tab shows the latest automatic result; failures are reported. Copy backups to a separate device or storage location: deleting the app, losing the iPhone, or running out of storage can remove or prevent local backups. Backup files contain your library data and cover photos, so keep copies in a trusted location.
+
+CSV export includes DVD fields and cover references, but not the locally stored cover image files; it is not a complete library backup. CSV import adds records rather than restoring an entire library.
+
+An app-managed iCloud Documents or CloudKit backup would require an eligible Apple Developer Program or Apple Developer Enterprise Program team, an app identifier with the iCloud capability, a configured iCloud container and matching entitlements and provisioning profile. Apple's [supported capabilities](https://developer.apple.com/help/account/reference/supported-capabilities-ios/) do not list these iCloud services for a free Personal Team; see also [Configuring iCloud services](https://developer.apple.com/documentation/xcode/configuring-icloud-services). This project currently has no iCloud entitlement or container. Even with that setup, a signed-in iCloud account, sufficient storage, network access, and a working backup and restore implementation would be needed. Device-level iCloud Backup is a separate system feature, not an in-app backup or restore option.
 
 The app retains its existing SwiftData `Book` model and legacy book-only columns as inert compatibility storage so existing DVD records can be preserved safely. The DVD interface shows DVD records only, and the app does not automatically delete existing book records.
 

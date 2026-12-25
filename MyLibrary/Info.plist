@@ -22,6 +22,10 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
+    <key>UIFileSharingEnabled</key>
+    <true/>
     <key>NSCameraUsageDescription</key>
     <string>Scan a DVD barcode or title, or take a photo of its cover.</string>
     <key>UILaunchScreen</key>
