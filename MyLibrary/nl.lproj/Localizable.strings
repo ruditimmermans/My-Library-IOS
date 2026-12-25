@@ -130,6 +130,13 @@
 "Selected cover: check it matches your DVD. It will replace the URL above when saved." = "Geselecteerde omslag: controleer of deze bij je dvd past. Bij het opslaan wordt de bovenstaande URL vervangen.";
 "Choose cover from Photos" = "Omslag kiezen uit Foto's";
 "Take cover photo" = "Foto van omslag maken";
+"View cover for %@" = "Omslag van %@ bekijken";
+"Open the cover image" = "Open de afbeelding van de omslag";
+"Edit DVD: %@" = "Dvd bewerken: %@";
+"Cover for %@" = "Omslag van %@";
+"Pinch to zoom and drag to move the cover." = "Knijp om in te zoomen en sleep om de omslag te verplaatsen.";
+"Zoom in" = "Inzoomen";
+"Zoom out" = "Uitzoomen";
 "Camera access is denied. Allow it in Settings to take a cover photo." = "Cameratoegang is geweigerd. Sta toegang toe in Instellingen om een foto van de omslag te maken.";
 "The camera is unavailable. Choose a cover from Photos instead." = "De camera is niet beschikbaar. Kies in plaats daarvan een omslag uit Foto's.";
 "Could not use the cover photo: %@" = "De foto van de omslag kon niet worden gebruikt: %@";

@@ -165,6 +165,7 @@ struct CatalogView: View {
     @State private var sort = MediaSort.title
     @State private var addEntry: AddDVDEntry?
     @State private var editingItem: Book?
+    @State private var viewingCover: CoverViewerItem?
     @State private var isImporting = false
     @State private var isExporting = false
     @State private var exportDocument: LibraryCSVDocument?
@@ -212,7 +213,9 @@ struct CatalogView: View {
                     .listRowSeparator(.hidden)
                 } else {
                     ForEach(visibleItems) { item in
-                        MediaRow(item: item, onEdit: { editingItem = item })
+                        MediaRow(item: item, onEdit: { editingItem = item }, onViewCover: { image in
+                            viewingCover = CoverViewerItem(title: item.title, image: image)
+                        })
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 if !item.isWishlisted {
                                     Button {
@@ -298,6 +301,9 @@ struct CatalogView: View {
             .sheet(item: $editingItem) { item in
                 AddDVDView(editing: item)
             }
+            .fullScreenCover(item: $viewingCover) { cover in
+                CoverViewer(cover: cover)
+            }
             .fileImporter(
                 isPresented: $isImporting,
                 allowedContentTypes: [.commaSeparatedText],
@@ -380,17 +386,13 @@ struct CatalogView: View {
 private struct MediaRow: View {
     @Bindable var item: Book
     let onEdit: () -> Void
+    let onViewCover: (Image) -> Void
 
     var body: some View {
         HStack(spacing: 14) {
+            coverThumbnail
             Button(action: onEdit) {
                 HStack(spacing: 14) {
-                    CoverArtworkView(
-                        coverReference: item.coverURL,
-                        width: 42,
-                        height: 58,
-                        placeholderSymbol: item.isWishlisted ? "heart" : "film"
-                    )
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title)
                             .font(.headline)
@@ -440,8 +442,165 @@ private struct MediaRow: View {
         .padding(.vertical, 4)
     }
 
+    @ViewBuilder
+    private var coverThumbnail: some View {
+        if let image = CoverImageStore.image(for: item.coverURL) {
+            coverButton(Image(uiImage: image))
+        } else if let url = CoverImageStore.remoteURL(from: item.coverURL) {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    coverButton(image)
+                } else {
+                    editPlaceholder
+                }
+            }
+        } else {
+            editPlaceholder
+        }
+    }
+
+    private func coverButton(_ image: Image) -> some View {
+        Button {
+            onViewCover(image)
+        } label: {
+            image.resizable().scaledToFill()
+                .frame(width: 42, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AppLocalization.format("View cover for %@", item.title))
+        .accessibilityHint("Open the cover image")
+    }
+
+    private var editPlaceholder: some View {
+        Button(action: onEdit) {
+            CoverArtworkView(coverReference: "", width: 42, height: 58,
+                             placeholderSymbol: item.isWishlisted ? "heart" : "film")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AppLocalization.format("Edit DVD: %@", item.title))
+        .accessibilityHint("Edit DVD details")
+    }
+
     private var creator: String {
         item.director ?? ""
+    }
+}
+
+private struct CoverViewerItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let image: Image
+}
+
+private struct CoverViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    let cover: CoverViewerItem
+    @State private var scale: CGFloat = 1
+
+    var body: some View {
+        NavigationStack {
+            ZoomableCover(image: cover.image, scale: $scale)
+                .accessibilityLabel(AppLocalization.format("Cover for %@", cover.title))
+                .accessibilityHint("Pinch to zoom and drag to move the cover.")
+                .safeAreaInset(edge: .bottom) {
+                    HStack(spacing: 32) {
+                        Button {
+                            scale = max(1, scale / 2)
+                        } label: {
+                            Label("Zoom out", systemImage: "minus.magnifyingglass")
+                        }
+                        .disabled(scale <= 1)
+                        Button {
+                            scale = min(8, scale * 2)
+                        } label: {
+                            Label("Zoom in", systemImage: "plus.magnifyingglass")
+                        }
+                        .disabled(scale >= 8)
+                    }
+                    .padding()
+                    .background(.bar)
+                }
+                .navigationTitle(cover.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+private struct ZoomableCover: UIViewControllerRepresentable {
+    let image: Image
+    @Binding var scale: CGFloat
+
+    func makeUIViewController(context: Context) -> CoverZoomController {
+        let controller = CoverZoomController(image: image)
+        controller.onScaleChange = { scale = $0 }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: CoverZoomController, context: Context) {
+        if abs(controller.scrollView.zoomScale - scale) > 0.001 {
+            controller.scrollView.setZoomScale(scale, animated: true)
+        }
+    }
+}
+
+private final class CoverZoomController: UIViewController, UIScrollViewDelegate {
+    let scrollView = UIScrollView()
+    var onScaleChange: ((CGFloat) -> Void)?
+    private let imageController: UIHostingController<AnyView>
+    private var lastSize = CGSize.zero
+
+    init(image: Image) {
+        imageController = UIHostingController(rootView: AnyView(
+            image.resizable().scaledToFit().accessibilityHidden(true)
+        ))
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = 8
+        scrollView.delegate = self
+        scrollView.backgroundColor = .systemBackground
+        scrollView.contentInsetAdjustmentBehavior = .never
+        view.addSubview(scrollView)
+        addChild(imageController)
+        scrollView.addSubview(imageController.view)
+        imageController.didMove(toParent: self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        scrollView.frame = view.bounds
+        guard view.bounds.size != lastSize, !view.bounds.isEmpty else { return }
+        lastSize = view.bounds.size
+        scrollView.setZoomScale(1, animated: false)
+        imageController.view.frame = CGRect(origin: .zero, size: lastSize)
+        scrollView.contentSize = lastSize
+        reportScale()
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        imageController.view
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        reportScale()
+    }
+
+    private func reportScale() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.onScaleChange?(self.scrollView.zoomScale)
+        }
     }
 }
 
